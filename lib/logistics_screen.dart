@@ -58,7 +58,14 @@ class LogisticsScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: Text('REDLINE // ${tr('LOGISTICS')}'),
-          actions: const [SyncButton()],
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.table_view),
+              tooltip: tr('Export Excel'),
+              onPressed: () => exportExcel(context),
+            ),
+            const SyncButton(),
+          ],
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
