@@ -53,7 +53,9 @@ void _viewPhoto(BuildContext c, String title, Uint8List? bytes) {
   if (bytes == null) return;
   Navigator.push(
     c,
-    MaterialPageRoute(builder: (_) => PhotoViewer(title: title, bytes: bytes)),
+    MaterialPageRoute(
+      builder: (_) => PhotoViewer(title: title, bytes: bytes),
+    ),
   );
 }
 
@@ -65,7 +67,8 @@ Future<bool> deletePerson(BuildContext c, String id) async {
     '${tr('Delete')} ${Db.name(id)}?',
     warning: refs == 0
         ? null
-        : tr('Named in {} log(s). They will show "(deleted)" there.').replaceFirst('{}', '$refs'),
+        : tr('Named in {} log(s). They will show "(deleted)" there.')
+              .replaceFirst('{}', '$refs'),
   );
   if (!ok || !c.mounted) return false;
   return runGuarded(c, () => Db.deletePerson(id));
@@ -108,7 +111,7 @@ class _PersonelScreenState extends State<PersonelScreen> {
                         .entries
                         .where(
                           (e) =>
-                              '${e.value['name']} ${e.value['nrp'] ?? ''} ${e.value['satuan_kerja'] ?? ''}'
+                              '${e.value['name']} ${e.value['pangkat'] ?? ''} ${e.value['nrp'] ?? ''} ${e.value['satuan_kerja'] ?? ''}'
                                   .toLowerCase()
                                   .contains(q),
                         )
@@ -136,23 +139,19 @@ class _PersonelScreenState extends State<PersonelScreen> {
                       ),
                       title: Text(p['name'], style: kBold),
                       subtitle: Text(
-                        'NRP: ${p['nrp'] ?? '-'}  |  ${tr('UNIT')}: ${p['satuan_kerja'] ?? '-'}',
+                        '${p['pangkat'] ?? '-'}  |  NRP: ${p['nrp'] ?? '-'}  |  ${tr('UNIT')}: ${p['satuan_kerja'] ?? '-'}',
                         style: kLabel,
                       ),
                       trailing: actionButtons(
                         onEdit: () => Navigator.push(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => PersonForm(id: id),
-                          ),
+                          MaterialPageRoute(builder: (_) => PersonForm(id: id)),
                         ),
                         onDelete: () => deletePerson(context, id),
                       ),
                       onTap: () => Navigator.push(
                         context,
-                        MaterialPageRoute(
-                          builder: (_) => PersonDetail(id: id),
-                        ),
+                        MaterialPageRoute(builder: (_) => PersonDetail(id: id)),
                       ),
                     );
                   },
@@ -230,6 +229,7 @@ class PersonDetail extends StatelessWidget {
                 ),
               const SizedBox(height: 20),
               _info('NAME', p['name']),
+              _info('RANK', p['pangkat']),
               _info('NRP', p['nrp']),
               _info('UNIT', p['satuan_kerja']),
               _info('PHONE', p['phone']),
@@ -261,6 +261,7 @@ class _PersonFormState extends State<PersonForm> {
   late final _name = TextEditingController(
     text: widget.id == null ? widget.initialName : _old['name'],
   );
+  late final _rank = TextEditingController(text: _old['pangkat']);
   late final _nrp = TextEditingController(text: _old['nrp']);
   late final _unit = TextEditingController(text: _old['satuan_kerja']);
   late final _phone = TextEditingController(text: _old['phone']);
@@ -268,7 +269,7 @@ class _PersonFormState extends State<PersonForm> {
 
   @override
   void dispose() {
-    for (final c in [_name, _nrp, _unit, _phone]) {
+    for (final c in [_name, _rank, _nrp, _unit, _phone]) {
       c.dispose();
     }
     super.dispose();
@@ -314,6 +315,7 @@ class _PersonFormState extends State<PersonForm> {
       final id = await Db.savePerson(
         id: widget.id,
         name: _name.text,
+        rank: _rank.text,
         nrp: _nrp.text,
         unit: _unit.text,
         phone: _phone.text,
@@ -370,6 +372,7 @@ class _PersonFormState extends State<PersonForm> {
             ],
           ),
           _field(_name, 'Name'),
+          _field(_rank, 'Rank'),
           _field(_nrp, 'NRP'),
           _field(_unit, 'Unit'),
           _field(_phone, 'Phone number', TextInputType.phone),
@@ -394,7 +397,7 @@ Future<String?> pickPerson(BuildContext c) => Navigator.push<String>(
           (
             e.key as String,
             e.value['name'] as String,
-            'NRP: ${e.value['nrp'] ?? '-'}  |  ${e.value['satuan_kerja'] ?? '-'}',
+            '${e.value['pangkat'] ?? '-'}  |  NRP: ${e.value['nrp'] ?? '-'}  |  ${e.value['satuan_kerja'] ?? '-'}',
           ),
       ],
       onAdd: (ctx, q) => Navigator.push<String>(

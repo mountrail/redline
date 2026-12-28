@@ -16,15 +16,21 @@ String _dt(dynamic ms) {
   return '${d.year}-${_two(d.month)}-${_two(d.day)} ${_two(d.hour)}:${_two(d.minute)}';
 }
 
-String _no(Map l) =>
-    l['log_number'] == null ? 'MENUNGGU' : l['log_number'].toString().padLeft(3, '0');
+String _no(Map l) => l['log_number'] == null
+    ? 'MENUNGGU'
+    : l['log_number'].toString().padLeft(3, '0');
 
 String _p(String? id, String f) {
   final p = id == null ? null : Db.people.get(id);
   return p == null ? (id == null ? '' : '(dihapus)') : '${p[f] ?? ''}';
 }
 
-void _sheet(Excel ex, String name, List<String> head, List<List<Object?>> rows) {
+void _sheet(
+  Excel ex,
+  String name,
+  List<String> head,
+  List<List<Object?>> rows,
+) {
   final s = ex[name];
   s.appendRow([for (final h in head) TextCellValue(h)]);
   for (final r in rows) {
@@ -42,15 +48,32 @@ Future<void> exportExcel(BuildContext context) async {
   try {
     final ex = Excel.createExcel();
     final logs = Db.logs.toMap().entries.toList()
-      ..sort((a, b) => ((a.value['date'] as num?) ?? 0).compareTo((b.value['date'] as num?) ?? 0));
+      ..sort(
+        (a, b) => ((a.value['date'] as num?) ?? 0).compareTo(
+          (b.value['date'] as num?) ?? 0,
+        ),
+      );
 
     _sheet(
       ex,
       'BUKU LOG',
       [
-        'No Log', 'Tanggal Keluar', 'Keperluan', 'Diserahkan Oleh', 'NRP', 'Diterima Oleh', 'NRP',
-        'Status', 'Tanggal Kembali', 'Dikembalikan Oleh', 'Diterima Kembali Oleh',
-        'Ditandatangani', 'Waktu TTD', 'Kode Verifikasi', 'Kode Cocok', 'ID',
+        'No Log',
+        'Tanggal Keluar',
+        'Keperluan',
+        'Diserahkan Oleh',
+        'NRP',
+        'Diterima Oleh',
+        'NRP',
+        'Status',
+        'Tanggal Kembali',
+        'Dikembalikan Oleh',
+        'Diterima Kembali Oleh',
+        'Ditandatangani',
+        'Waktu TTD',
+        'Kode Verifikasi',
+        'Kode Cocok',
+        'ID',
       ],
       [
         for (final e in logs)
@@ -71,7 +94,9 @@ Future<void> exportExcel(BuildContext context) async {
             e.value['seal'] ?? '',
             e.value['seal'] == null
                 ? ''
-                : (Db.seal(e.key as String, e.value) == e.value['seal'] ? 'YA' : 'TIDAK (DATA BERUBAH)'),
+                : (Db.seal(e.key as String, e.value) == e.value['seal']
+                      ? 'YA'
+                      : 'TIDAK (DATA BERUBAH)'),
             e.key,
           ],
       ],
@@ -90,19 +115,30 @@ Future<void> exportExcel(BuildContext context) async {
                 Db.lineName(l),
                 Db.lineSns(l)[i],
                 i == 0
-                    ? (l['acc'] as Map).entries.map((a) => '${a.key} x${a.value}').join(', ')
+                    ? (l['acc'] as Map).entries
+                          .map((a) => '${a.key} x${a.value}')
+                          .join(', ')
                     : '',
               ],
       ],
     );
 
     final types = Db.types.toMap().entries.toList()
-      ..sort((a, b) => '${a.value['name']}'.toLowerCase().compareTo('${b.value['name']}'.toLowerCase()));
+      ..sort(
+        (a, b) => '${a.value['name']}'.toLowerCase().compareTo(
+          '${b.value['name']}'.toLowerCase(),
+        ),
+      );
     final unitRows = <List<Object?>>[];
     final typeRows = <List<Object?>>[];
     for (final t in types) {
-      final us = Db.units.toMap().entries.where((u) => u.value['type_id'] == t.key).toList()
-        ..sort((a, b) => Db.cmpUnit(a.value, b.value));
+      final us =
+          Db.units
+              .toMap()
+              .entries
+              .where((u) => u.value['type_id'] == t.key)
+              .toList()
+            ..sort((a, b) => Db.cmpUnit(a.value, b.value));
       for (final u in us) {
         unitRows.add([
           t.value['name'],
@@ -119,18 +155,39 @@ Future<void> exportExcel(BuildContext context) async {
         us.where((u) => u.value['status'] != 'OUT').length,
       ]);
     }
-    _sheet(ex, 'UNIT', ['Barang', 'Nomor Seri', 'No Urut', 'Status', 'Dipegang Oleh'], unitRows);
-    _sheet(ex, 'BARANG', ['Nama Barang', 'Kelengkapan', 'Total Unit', 'Di Gudang'], typeRows);
+    _sheet(ex, 'UNIT', [
+      'Barang',
+      'Nomor Seri',
+      'No Urut',
+      'Status',
+      'Dipegang Oleh',
+    ], unitRows);
+    _sheet(ex, 'BARANG', [
+      'Nama Barang',
+      'Kelengkapan',
+      'Total Unit',
+      'Di Gudang',
+    ], typeRows);
 
     final people = Db.people.toMap().entries.toList()
-      ..sort((a, b) => '${a.value['name']}'.toLowerCase().compareTo('${b.value['name']}'.toLowerCase()));
+      ..sort(
+        (a, b) => '${a.value['name']}'.toLowerCase().compareTo(
+          '${b.value['name']}'.toLowerCase(),
+        ),
+      );
     _sheet(
       ex,
       'PERSONEL',
-      ['Nama', 'NRP', 'Satuan Kerja', 'Telepon'],
+      ['Nama', 'Pangkat', 'NRP', 'Satuan Kerja', 'Telepon'],
       [
         for (final e in people)
-          [e.value['name'], e.value['nrp'], e.value['satuan_kerja'], e.value['phone']],
+          [
+            e.value['name'],
+            e.value['pangkat'],
+            e.value['nrp'],
+            e.value['satuan_kerja'],
+            e.value['phone'],
+          ],
       ],
     );
 
@@ -138,7 +195,8 @@ Future<void> exportExcel(BuildContext context) async {
     final bytes = ex.encode();
     if (bytes == null) throw 'Excel encode failed';
     final d = DateTime.now();
-    final name = 'REDLINE_${d.year}${_two(d.month)}${_two(d.day)}_${_two(d.hour)}${_two(d.minute)}.xlsx';
+    final name =
+        'REDLINE_${d.year}${_two(d.month)}${_two(d.day)}_${_two(d.hour)}${_two(d.minute)}.xlsx';
     final file = File('${(await getTemporaryDirectory()).path}/$name');
     await file.writeAsBytes(Uint8List.fromList(bytes), flush: true);
     await Share.shareXFiles([XFile(file.path)], subject: name);

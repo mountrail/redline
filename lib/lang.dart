@@ -79,6 +79,7 @@ const _id = {
   'EDIT PERSON': 'EDIT PERSONEL',
   'Named in {} log(s). They will show "(deleted)" there.':
       'Tercantum di {} log. Akan tampil "(dihapus)" di sana.',
+  'RANK': 'PANGKAT', 'Rank': 'Pangkat',
   // errors
   'Name is required': 'Nama wajib diisi',
   'NRP is already registered': 'NRP sudah terdaftar',

@@ -38,7 +38,8 @@ Future<void> printNota(BuildContext context, String id) async {
 
 Future<Uint8List> buildNota(String id, Map log) async {
   final logoA = pw.MemoryImage(
-    (await rootBundle.load('assets/logos/logo_kesatuan.png')).buffer.asUint8List(),
+    (await rootBundle.load('assets/logos/logo_kesatuan.png')).buffer
+        .asUint8List(),
   );
   final logoB = pw.MemoryImage(
     (await rootBundle.load('assets/logos/logo_tik.png')).buffer.asUint8List(),
@@ -53,7 +54,9 @@ Future<Uint8List> buildNota(String id, Map log) async {
   // ---- items: one row per item type
   final rows = <List<String>>[];
   for (final l in Db.logLines(log)) {
-    final acc = (l['acc'] as Map).entries.map((e) => '${e.key} x${e.value}').join(', ');
+    final acc = (l['acc'] as Map).entries
+        .map((e) => '${e.key} x${e.value}')
+        .join(', ');
     rows.add([
       Db.lineName(l),
       Db.lineSns(l).join(', '),
@@ -61,9 +64,16 @@ Future<Uint8List> buildNota(String id, Map log) async {
       acc.isEmpty ? '-' : acc,
     ]);
   }
-  final legacy = log['lines'] == null ? (log['acc'] as Map?) ?? const {} : const {};
+  final legacy = log['lines'] == null
+      ? (log['acc'] as Map?) ?? const {}
+      : const {};
   if (legacy.isNotEmpty) {
-    rows.add(['-', '-', '-', legacy.entries.map((e) => '${e.key} x${e.value}').join(', ')]);
+    rows.add([
+      '-',
+      '-',
+      '-',
+      legacy.entries.map((e) => '${e.key} x${e.value}').join(', '),
+    ]);
   }
 
   Map? person(String? pid) => pid == null ? null : Db.people.get(pid);
@@ -97,9 +107,16 @@ Future<Uint8List> buildNota(String id, Map log) async {
                 pw.Row(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
-                    _sig('Yang Menyerahkan', log['sig_from'] as Uint8List?, person(log['from_id'])),
-                    pw.SizedBox(width: 12),
-                    _sig('Yang Menerima', log['sig_to'] as Uint8List?, person(log['to_id'])),
+                    _sig(
+                      'Yang Menyerahkan',
+                      log['sig_from'] as Uint8List?,
+                      (log['from_info'] as Map?) ?? person(log['from_id']),
+                    ),
+                    _sig(
+                      'Yang Menerima',
+                      log['sig_to'] as Uint8List?,
+                      (log['to_info'] as Map?) ?? person(log['to_id']),
+                    ),
                   ],
                 ),
                 pw.SizedBox(height: 12),
@@ -127,7 +144,8 @@ Future<Uint8List> buildNota(String id, Map log) async {
 
 // ------------------------------------------------------------------ pieces
 
-pw.TextStyle _b(double s) => pw.TextStyle(fontSize: s, fontWeight: pw.FontWeight.bold);
+pw.TextStyle _b(double s) =>
+    pw.TextStyle(fontSize: s, fontWeight: pw.FontWeight.bold);
 pw.TextStyle _n(double s) => pw.TextStyle(fontSize: s);
 
 pw.Widget _header(pw.ImageProvider a, pw.ImageProvider b) => pw.Column(
@@ -135,18 +153,30 @@ pw.Widget _header(pw.ImageProvider a, pw.ImageProvider b) => pw.Column(
     pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.center,
       children: [
-        pw.SizedBox(width: 62, height: 62, child: pw.Image(a, fit: pw.BoxFit.contain)),
+        pw.SizedBox(
+          width: 62,
+          height: 62,
+          child: pw.Image(a, fit: pw.BoxFit.contain),
+        ),
         pw.Expanded(
           child: pw.Column(
             children: [
               pw.Text(_unit1, style: _b(13), textAlign: pw.TextAlign.center),
               pw.Text(_unit2, style: _b(10), textAlign: pw.TextAlign.center),
               pw.SizedBox(height: 6),
-              pw.Text('NOTA SERAH TERIMA BARANG', style: _b(15), textAlign: pw.TextAlign.center),
+              pw.Text(
+                'NOTA SERAH TERIMA BARANG',
+                style: _b(15),
+                textAlign: pw.TextAlign.center,
+              ),
             ],
           ),
         ),
-        pw.SizedBox(width: 62, height: 62, child: pw.Image(b, fit: pw.BoxFit.contain)),
+        pw.SizedBox(
+          width: 62,
+          height: 62,
+          child: pw.Image(b, fit: pw.BoxFit.contain),
+        ),
       ],
     ),
     pw.SizedBox(height: 6),
@@ -163,64 +193,85 @@ pw.Widget _check(bool on) => pw.Container(
 );
 
 /// label : value with a thin line under the value (blank = a line to write on).
-pw.Widget _kv(String k, String v, {double w = 62, double size = 9.5}) => pw.Padding(
-  padding: const pw.EdgeInsets.only(bottom: 4),
-  child: pw.Row(
-    crossAxisAlignment: pw.CrossAxisAlignment.end,
-    children: [
-      pw.SizedBox(width: w, child: pw.Text(k, style: _b(size))),
-      pw.Text(': ', style: _n(size)),
-      pw.Expanded(
-        child: pw.Container(
-          constraints: const pw.BoxConstraints(minHeight: 12),
-          decoration: const pw.BoxDecoration(
-            border: pw.Border(bottom: pw.BorderSide(width: 0.4, color: PdfColors.grey700)),
+pw.Widget _kv(String k, String v, {double w = 62, double size = 9.5}) =>
+    pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 4),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.end,
+        children: [
+          pw.SizedBox(
+            width: w,
+            child: pw.Text(k, style: _b(size)),
           ),
-          child: pw.Text(v, style: _n(size)),
-        ),
+          pw.Text(': ', style: _n(size)),
+          pw.Expanded(
+            child: pw.Container(
+              constraints: const pw.BoxConstraints(minHeight: 12),
+              decoration: const pw.BoxDecoration(
+                border: pw.Border(
+                  bottom: pw.BorderSide(width: 0.4, color: PdfColors.grey700),
+                ),
+              ),
+              child: pw.Text(v, style: _n(size)),
+            ),
+          ),
+        ],
       ),
-    ],
-  ),
-);
+    );
 
-pw.Widget _info(String number, String date, String note, String code, int copy) => pw.Row(
+pw.Widget _info(
+  String number,
+  String date,
+  String note,
+  String code,
+  int copy,
+) => pw.Row(
   crossAxisAlignment: pw.CrossAxisAlignment.start,
   children: [
     pw.Expanded(
       flex: 11,
-      child: pw.Column(children: [
-        _kv('Nomor Nota', number),
-        _kv('Tanggal / Jam', date),
-        _kv('Keperluan', note),
-      ]),
+      child: pw.Column(
+        children: [
+          _kv('Nomor Nota', number),
+          _kv('Tanggal / Jam', date),
+          _kv('Keperluan', note),
+        ],
+      ),
     ),
     pw.SizedBox(width: 16),
     pw.Expanded(
       flex: 9,
-      child: pw.Column(children: [
-        _kv('Kode Verifikasi', code, w: 76),
-        pw.Row(children: [
-          pw.SizedBox(width: 76, child: pw.Text('Lembar', style: _b(9.5))),
-          pw.Text(': ', style: _n(9.5)),
-          _check(copy == 1),
-          pw.SizedBox(width: 4),
-          pw.Text('1 - Penyerah', style: _n(9.5)),
-          pw.SizedBox(width: 8),
-          _check(copy == 2),
-          pw.SizedBox(width: 4),
-          pw.Text('2 - Penerima', style: _n(9.5)),
-        ]),
-      ]),
+      child: pw.Column(
+        children: [
+          _kv('Kode Verifikasi', code, w: 76),
+          pw.Row(
+            children: [
+              pw.SizedBox(width: 76, child: pw.Text('Lembar', style: _b(9.5))),
+              pw.Text(': ', style: _n(9.5)),
+              _check(copy == 1),
+              pw.SizedBox(width: 4),
+              pw.Text('1 - Penyerah', style: _n(9.5)),
+              pw.SizedBox(width: 8),
+              _check(copy == 2),
+              pw.SizedBox(width: 4),
+              pw.Text('2 - Penerima', style: _n(9.5)),
+            ],
+          ),
+        ],
+      ),
     ),
   ],
 );
 
-pw.Widget _cell(String t, {bool bold = false, pw.Alignment al = pw.Alignment.centerLeft}) =>
-    pw.Container(
-      alignment: al,
-      padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      child: pw.Text(t, style: bold ? _b(9.5) : _n(9.5)),
-    );
+pw.Widget _cell(
+  String t, {
+  bool bold = false,
+  pw.Alignment al = pw.Alignment.centerLeft,
+}) => pw.Container(
+  alignment: al,
+  padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+  child: pw.Text(t, style: bold ? _b(9.5) : _n(9.5)),
+);
 
 pw.Widget _items(List<List<String>> rows) => pw.Column(
   children: [
@@ -258,7 +309,10 @@ pw.Widget _items(List<List<String>> rows) => pw.Column(
       ],
     ),
     pw.SizedBox(height: 3),
-    pw.Text('- akhir daftar -', style: pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
+    pw.Text(
+      '- akhir daftar -',
+      style: pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+    ),
   ],
 );
 
@@ -276,20 +330,35 @@ pw.Widget _sig(String title, Uint8List? sig, Map? p) => pw.Expanded(
           child: pw.Text(title, style: _b(10)),
         ),
         pw.Container(
-          height: 74,
+          height: 64,
           margin: const pw.EdgeInsets.fromLTRB(10, 4, 10, 0),
           decoration: const pw.BoxDecoration(
             border: pw.Border(bottom: pw.BorderSide(width: 0.9)),
           ),
           alignment: pw.Alignment.center,
-          child: sig == null ? null : pw.Image(pw.MemoryImage(sig), fit: pw.BoxFit.contain),
+          child: sig == null
+              ? null
+              : pw.Image(pw.MemoryImage(sig), fit: pw.BoxFit.contain),
         ),
         pw.Padding(
           padding: const pw.EdgeInsets.fromLTRB(10, 6, 10, 4),
           child: pw.Column(
             children: [
               _kv('Nama', '${p?['name'] ?? ''}', w: 38, size: 9),
-              _kv('NRP', '${p?['nrp'] ?? ''}', w: 38, size: 9),
+              _kv('Pangkat', '${p?['pangkat'] ?? ''}', w: 38, size: 9),
+              pw.Row(
+                children: [
+                  pw.Expanded(
+                    flex: 11,
+                    child: _kv('NRP', '${p?['nrp'] ?? ''}', w: 38, size: 9),
+                  ),
+                  pw.SizedBox(width: 8),
+                  pw.Expanded(
+                    flex: 9,
+                    child: _kv('Telp', '${p?['phone'] ?? ''}', w: 26, size: 9),
+                  ),
+                ],
+              ),
               _kv('Satuan', '${p?['satuan_kerja'] ?? ''}', w: 38, size: 9),
             ],
           ),
@@ -334,7 +403,12 @@ pw.Widget _returnBox() => pw.Container(
   ),
 );
 
-pw.Widget _footer(String id, String code, String printed, pw.Context ctx) => pw.Container(
+pw.Widget _footer(
+  String id,
+  String code,
+  String printed,
+  pw.Context ctx,
+) => pw.Container(
   padding: const pw.EdgeInsets.only(top: 4),
   child: pw.Row(
     crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -357,7 +431,11 @@ pw.Widget _footer(String id, String code, String printed, pw.Context ctx) => pw.
           children: [
             pw.Text(
               'Dokumen ini dicetak dari aplikasi REDLINE. Kode Verifikasi harus sesuai dengan data pada aplikasi.',
-              style: pw.TextStyle(fontSize: 7.5, fontStyle: pw.FontStyle.italic, color: PdfColors.grey800),
+              style: pw.TextStyle(
+                fontSize: 7.5,
+                fontStyle: pw.FontStyle.italic,
+                color: PdfColors.grey800,
+              ),
             ),
             pw.Text(
               'Kode Verifikasi: $code     Halaman ${ctx.pageNumber}/${ctx.pagesCount}',

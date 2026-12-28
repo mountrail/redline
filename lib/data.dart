@@ -103,6 +103,7 @@ class Db {
   static Future<String> savePerson({
     String? id,
     required String name,
+    String? rank,
     String? nrp,
     String? unit,
     String? phone,
@@ -119,6 +120,7 @@ class Db {
     id ??= _id();
     await stamp(people, id, {
       'name': name.trim(),
+      'pangkat': _n(rank),
       'nrp': cleanNrp,
       'satuan_kerja': _n(unit),
       'phone': _n(phone),
@@ -418,6 +420,16 @@ class Db {
       'unit_ids': all,
       'lines': stored,
     };
+    Map snap(String pid) {
+      final p = people.get(pid);
+      return {
+        for (final k in ['name', 'pangkat', 'nrp', 'satuan_kerja', 'phone'])
+          k: p?[k],
+      };
+    }
+
+    rec['from_info'] = snap(fromId); // who they were when they signed
+    rec['to_info'] = snap(toId);
     if (sigFrom != null && sigTo != null) {
       rec['sig_from'] = sigFrom;
       rec['sig_to'] = sigTo;
