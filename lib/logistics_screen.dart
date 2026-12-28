@@ -395,7 +395,7 @@ class LogDetail extends StatelessWidget {
             actions: [
               IconButton(
                 icon: const Icon(Icons.print, size: 20),
-                tooltip: tr('Print nota'),
+                tooltip: tr('Print handover report'),
                 onPressed: () => printNota(ctx, id),
               ),
               IconButton(

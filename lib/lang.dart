@@ -112,7 +112,7 @@ const _id = {
   'NEXT: RECEIVER SIGNS': 'LANJUT: PENERIMA TTD',
   'SIGNED': 'DITANDATANGANI',
   'CODE': 'KODE',
-  'Print nota': 'Cetak nota',
+  'Print handover report': 'Cetak berita acara',
   'Export Excel': 'Ekspor Excel',
   'WARNING: DATA CHANGED AFTER SIGNING':
       'PERINGATAN: DATA BERUBAH SETELAH DITANDATANGANI',

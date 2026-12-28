@@ -30,7 +30,7 @@ Future<void> printNota(BuildContext context, String id) async {
       ? id
       : log['log_number'].toString().padLeft(3, '0');
   await Printing.layoutPdf(
-    name: 'Nota-$no',
+    name: 'Berita-Acara-$no',
     format: PdfPageFormat.a4,
     onLayout: (_) async => bytes,
   );
@@ -78,7 +78,7 @@ Future<Uint8List> buildNota(String id, Map log) async {
 
   Map? person(String? pid) => pid == null ? null : Db.people.get(pid);
 
-  final doc = pw.Document(title: 'Nota $number', author: 'REDLINE');
+  final doc = pw.Document(title: 'Berita Acara $number', author: 'REDLINE');
   for (final copy in [1, 2]) {
     doc.addPage(
       pw.MultiPage(
@@ -165,7 +165,7 @@ pw.Widget _header(pw.ImageProvider a, pw.ImageProvider b) => pw.Column(
               pw.Text(_unit2, style: _b(10), textAlign: pw.TextAlign.center),
               pw.SizedBox(height: 6),
               pw.Text(
-                'NOTA SERAH TERIMA BARANG',
+                'BERITA ACARA SERAH TERIMA BARANG',
                 style: _b(15),
                 textAlign: pw.TextAlign.center,
               ),
@@ -232,9 +232,9 @@ pw.Widget _info(
       flex: 11,
       child: pw.Column(
         children: [
-          _kv('Nomor Nota', number),
-          _kv('Tanggal / Jam', date),
-          _kv('Keperluan', note),
+          _kv('No. Registrasi', number, w: 74),
+          _kv('Tanggal / Jam', date, w: 74),
+          _kv('Keperluan', note, w: 74),
         ],
       ),
     ),
