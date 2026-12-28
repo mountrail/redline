@@ -4,6 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'dart:typed_data';
+
+import 'signature.dart';
+import 'nota_pdf.dart';
+import 'export_excel.dart';
+import 'conflicts.dart';
+import 'sync.dart';
 import 'data.dart';
 import 'lang.dart';
 import 'personel_screen.dart';
@@ -15,7 +22,12 @@ String _date(int ms) {
   return '${d.day}-${d.month}-${d.year}';
 }
 
-String _num(Map m) => m['log_number'].toString().padLeft(3, '0');
+String _num(Map m) => m['log_number'] == null
+    ? tr('PENDING') // number is assigned by Firestore on the first sync
+    : m['log_number'].toString().padLeft(3, '0');
+
+/// Logs without a number yet sort first (newest on top).
+int _no(Map m) => (m['log_number'] as int?) ?? (1 << 40);
 
 String _accText(Map acc) =>
     acc.entries.map((e) => '${e.key} x${e.value}').join(', ');
@@ -42,14 +54,30 @@ class LogisticsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: Text('REDLINE // ${tr('LOGISTICS')}'),
+          actions: const [SyncButton()],
           bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: tr('LOG BOOK')),
               Tab(text: tr('ITEMS')),
+              Tab(
+                child: ListenableBuilder(
+                  listenable: Db.watch([Db.logs, Db.clash]),
+                  builder: (_, __) {
+                    final n = conflictCount();
+                    return Text(
+                      n == 0
+                          ? tr('DATA CONFLICT')
+                          : '${tr('DATA CONFLICT')} ($n)',
+                    );
+                  },
+                ),
+              ),
             ],
           ),
         ),
@@ -62,11 +90,8 @@ class LogisticsScreen extends StatelessWidget {
                 Db.types.listenable(),
                 Db.units.listenable(),
               ]),
-              rows: () => _all(Db.logs)
-                ..sort(
-                  (a, b) =>
-                      (b.$2['log_number'] as int).compareTo(a.$2['log_number']),
-                ),
+              rows: () =>
+                  _all(Db.logs)..sort((a, b) => _no(b.$2).compareTo(_no(a.$2))),
               onAdd: (c) => Navigator.push(
                 c,
                 MaterialPageRoute(builder: (_) => const NewLogScreen()),
@@ -87,6 +112,7 @@ class LogisticsScreen extends StatelessWidget {
               onAdd: _addItem,
               row: _typeRow,
             ),
+            const DataConflictTab(),
           ],
         ),
       ),
@@ -368,6 +394,11 @@ class LogDetail extends StatelessWidget {
             title: Text('LOG ${_num(m)}'),
             actions: [
               IconButton(
+                icon: const Icon(Icons.print, size: 20),
+                tooltip: tr('Print nota'),
+                onPressed: () => printNota(ctx, id),
+              ),
+              IconButton(
                 icon: const Icon(Icons.copy, size: 20),
                 tooltip: tr('Copy text'),
                 onPressed: () {
@@ -395,6 +426,21 @@ class LogDetail extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(m['note']),
+              if (m['seal'] != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  '${tr('SIGNED')} ${_date(m['sig_at'])}  |  ${tr('CODE')} ${m['seal']}',
+                  style: kLabel,
+                ),
+                if (!Db.sealOk(id))
+                  Text(
+                    tr('WARNING: DATA CHANGED AFTER SIGNING'),
+                    style: const TextStyle(
+                      color: kRed,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+              ],
               for (final l in Db.logLines(m)) ...[
                 const Divider(height: 28),
                 Text(
@@ -419,7 +465,10 @@ class LogDetail extends StatelessWidget {
               const SizedBox(height: 6),
               _handover(ctx, 'IN', m['back_from_id'], m['back_to_id']),
               if (!open)
-                Text('${tr('RETURNED')} ${_date(m['back_date'])}', style: kLabel),
+                Text(
+                  '${tr('RETURNED')} ${_date(m['back_date'])}',
+                  style: kLabel,
+                ),
               if (open) ...[
                 const SizedBox(height: 24),
                 FilledButton(
@@ -479,7 +528,8 @@ Future<bool> _deleteType(BuildContext c, String id) async {
     '${tr('Delete')} "${t['name']}"?',
     warning: n == 0
         ? null
-        : tr('Its {} serial number(s) will be deleted too.').replaceFirst('{}', '$n'),
+        : tr('Its {} serial number(s) will be deleted too.')
+              .replaceFirst('{}', '$n'),
   );
   if (!ok || !c.mounted) return false;
   return runGuarded(c, () => Db.deleteType(id));
@@ -585,7 +635,10 @@ Future<void> _deleteAcc(BuildContext c, String typeId, int index) async {
   final list = List<String>.from(
     Db.types.get(typeId)!['accessories'] ?? const [],
   );
-  if (!await confirmDelete(c, '${tr('Delete additional item')} "${list[index]}"?')) {
+  if (!await confirmDelete(
+    c,
+    '${tr('Delete additional item')} "${list[index]}"?',
+  )) {
     return;
   }
   list.removeAt(index);
@@ -642,9 +695,7 @@ class TypeScreen extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Expanded(
-                    child: Text(tr('ADDITIONAL ITEMS'), style: kLabel),
-                  ),
+                  Expanded(child: Text(tr('ADDITIONAL ITEMS'), style: kLabel)),
                   TextButton.icon(
                     onPressed: () => _editAcc(ctx, typeId),
                     icon: const Icon(Icons.add, size: 18),
@@ -666,8 +717,7 @@ class TypeScreen extends StatelessWidget {
               const Divider(height: 28),
               Text(tr('UNITS'), style: kLabel),
               const SizedBox(height: 4),
-              if (list.isEmpty)
-                Text(tr('NO UNITS YET'), style: kLabel),
+              if (list.isEmpty) Text(tr('NO UNITS YET'), style: kLabel),
               for (final e in list)
                 Row(
                   children: [
@@ -735,7 +785,9 @@ class _TypeFormState extends State<TypeForm> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr(widget.id == null ? 'NEW ITEM' : 'EDIT ITEM'))),
+      appBar: AppBar(
+        title: Text(tr(widget.id == null ? 'NEW ITEM' : 'EDIT ITEM')),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -826,6 +878,18 @@ class _NewLogScreenState extends State<NewLogScreen> {
         final a = acc[l.typeId] ??= {};
         l.acc.forEach((k, v) => a[k] = (a[k] ?? 0) + v);
       }
+      // both people sign on this phone before anything is saved
+      final sig = await Navigator.push<(Uint8List, Uint8List)>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SignScreen(
+            fromId: _from!,
+            toId: _to!,
+            items: Db.lines([for (final u in units.values) ...u]),
+          ),
+        ),
+      );
+      if (sig == null) return; // cancelled: nothing saved
       await Db.openLog(
         note: _note.text.trim(),
         fromId: _from!,
@@ -834,7 +898,13 @@ class _NewLogScreenState extends State<NewLogScreen> {
           for (final e in units.entries)
             {'type_id': e.key, 'unit_ids': e.value, 'acc': acc[e.key]!},
         ],
+        sigFrom: sig.$1,
+        sigTo: sig.$2,
       );
+      Sync.run().then(
+        (_) {},
+        onError: (_) {},
+      ); // best effort; SYNC shows what is pending
       if (mounted) Navigator.pop(context);
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -1040,7 +1110,9 @@ class _TakeScreenState extends State<TakeScreen> {
               dense: true,
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              title: Text('${tr('ALL ADDITIONAL ITEMS FOR EVERY UNIT')} (x$_qty)'),
+              title: Text(
+                '${tr('ALL ADDITIONAL ITEMS FOR EVERY UNIT')} (x$_qty)',
+              ),
               value: allOn,
               onChanged: (v) => setState(() {
                 if (v == true) {
@@ -1087,7 +1159,10 @@ class _TakeScreenState extends State<TakeScreen> {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
-                    title: Text('${tr('EVERY UNIT HAS THIS')} (x$_qty)', style: kLabel),
+                    title: Text(
+                      '${tr('EVERY UNIT HAS THIS')} (x$_qty)',
+                      style: kLabel,
+                    ),
                     value: _each.contains(n),
                     onChanged: (v) => setState(
                       () => v == true ? _each.add(n) : _each.remove(n),

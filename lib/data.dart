@@ -1,6 +1,10 @@
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
+
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'lang.dart';
@@ -17,7 +21,7 @@ import 'lang.dart';
 ///           (old logs have a single top-level `acc` instead of `lines`)
 class Db {
   static late Box<Map> people, types, units, logs;
-  static late Box meta;
+  static late Box meta, pending, clash;
 
   static Future<void> init() async {
     await Hive.initFlutter();
@@ -26,11 +30,70 @@ class Db {
     units = await Hive.openBox<Map>('item_units');
     logs = await Hive.openBox<Map>('log_book');
     meta = await Hive.openBox('meta');
+    pending = await Hive.openBox(
+      'sync_pending',
+    ); // key -> {at} edited, or {del, rev, at} deleted
+    clash = await Hive.openBox('sync_clash'); // unresolved data conflicts
+    if (meta.get('device') == null) await meta.put('device', _id());
   }
 
-  static String _id() => DateTime.now().microsecondsSinceEpoch.toString();
+  static final _rng = Random();
+  static String _id([int? t]) =>
+      '${t ?? DateTime.now().microsecondsSinceEpoch}${_rng.nextInt(0x10000).toRadixString(36).padLeft(4, '0')}';
   static String? _n(String? s) =>
       (s == null || s.trim().isEmpty) ? null : s.trim();
+  static int now() => DateTime.now().millisecondsSinceEpoch;
+  static String get device => meta.get('device') as String;
+
+  static Listenable watch(List<Box> boxes) =>
+      Listenable.merge([for (final b in boxes) b.listenable()]);
+
+  /// Save + mark as changed. `rev` (last version agreed with Firestore) is kept.
+  static Future<void> stamp(Box<Map> b, String id, Map v) async {
+    final key = '${b.name}/$id', rev = b.get(id)?['rev'];
+    await b.put(id, {...v, if (rev != null) 'rev': rev, 'upd': now()});
+    await pending.put(key, {'at': now()});
+    if ((clash.get(key) as Map?)?['kind'] == 'duplicate')
+      await clash.delete(key);
+  }
+
+  /// Delete + remember it for sync. rev -1 = never agreed with Firestore.
+  static Future<void> erase(Box<Map> b, String id) async {
+    final rev = b.get(id)?['rev'];
+    await b.delete(id);
+    await pending.put('${b.name}/$id', {
+      'del': true,
+      'rev': rev ?? -1,
+      'at': now(),
+    });
+    await clash.delete('${b.name}/$id');
+  }
+
+  /// Unit status is derived (never synced): OUT while an open log holds it.
+  static Future<void> recomputeUnits() async {
+    final open = <String, Map>{};
+    for (final l in logs.values) {
+      if (l['back_from_id'] != null) continue;
+      for (final u in (l['unit_ids'] as List? ?? const [])) {
+        final cur = open[u as String];
+        if (cur == null ||
+            ((l['date'] as num?) ?? 0) > ((cur['date'] as num?) ?? 0))
+          open[u] = l;
+      }
+    }
+    for (final e in units.toMap().entries) {
+      final l = open[e.key],
+          want = l == null ? 'IN_STORE' : 'OUT',
+          holder = l?['to_id'];
+      if (e.value['status'] != want || e.value['holder_id'] != holder) {
+        await units.put(e.key, {
+          ...e.value,
+          'status': want,
+          'holder_id': holder,
+        });
+      }
+    }
+  }
 
   static String name(String? id) =>
       id == null ? '-' : (people.get(id)?['name'] ?? tr('(deleted)'));
@@ -54,7 +117,7 @@ class Db {
       throw tr('NRP is already registered');
     }
     id ??= _id();
-    await people.put(id, {
+    await stamp(people, id, {
       'name': name.trim(),
       'nrp': cleanNrp,
       'satuan_kerja': _n(unit),
@@ -75,7 +138,7 @@ class Db {
       )
       .length;
 
-  static Future<void> deletePerson(String id) => people.delete(id);
+  static Future<void> deletePerson(String id) => erase(people, id);
 
   // ------------------------------------------------------------- items
 
@@ -85,7 +148,8 @@ class Db {
     for (final a in accessories) {
       final t = a.trim();
       if (t.isEmpty) continue;
-      if (!seen.add(t.toLowerCase())) throw '${tr('Duplicate additional item')}: $t';
+      if (!seen.add(t.toLowerCase()))
+        throw '${tr('Duplicate additional item')}: $t';
       out.add(t);
     }
     return out;
@@ -107,7 +171,7 @@ class Db {
     if (dup) throw '"$n" ${tr('already exists')}';
     final acc = _cleanAcc(accessories);
     id ??= _id();
-    await types.put(id, {'name': n, 'accessories': acc});
+    await stamp(types, id, {'name': n, 'accessories': acc});
     return id;
   }
 
@@ -123,10 +187,14 @@ class Db {
         .where((e) => e.value['type_id'] == id)
         .toList();
     if (mine.any((e) => e.value['status'] == 'OUT')) {
-      throw tr('Some units of this item are still out. Close their logs first.');
+      throw tr(
+        'Some units of this item are still out. Close their logs first.',
+      );
     }
-    await units.deleteAll(mine.map((e) => e.key));
-    await types.delete(id);
+    for (final e in mine) {
+      await erase(units, e.key as String);
+    }
+    await erase(types, id);
   }
 
   /// Shown name of a unit: its serial number, or #no when it has none.
@@ -172,7 +240,7 @@ class Db {
     var no = _nextNo(typeId) - 1;
     var seed = DateTime.now().microsecondsSinceEpoch;
     for (final sn in [...clean, for (var i = 0; i < blank; i++) null]) {
-      await units.put('${seed++}', {
+      await stamp(units, _id(seed++), {
         'type_id': typeId,
         'sn': sn,
         'no': ++no,
@@ -194,7 +262,7 @@ class Db {
         )) {
       throw '${tr('Already exists')}: $s';
     }
-    await units.put(id, {
+    await stamp(units, id, {
       ...u,
       'sn': s,
       'no': u['no'] ?? _nextNo(u['type_id']),
@@ -205,7 +273,7 @@ class Db {
     if (units.get(id)?['status'] == 'OUT') {
       throw tr('This unit is out. Close its log first.');
     }
-    await units.delete(id);
+    await erase(units, id);
   }
 
   /// Units of [typeId] currently in store, sorted by serial number.
@@ -289,16 +357,40 @@ class Db {
     ];
   }
 
+  /// Short tamper-evidence code over what was signed (printed on the nota).
+  static String seal(String id, Map log) {
+    final b = StringBuffer(
+      '$id|${log['date']}|${log['note']}|${log['from_id']}|${log['to_id']}',
+    );
+    for (final l in logLines(log)) {
+      final acc =
+          (l['acc'] as Map).entries.map((e) => '${e.key}=${e.value}').toList()
+            ..sort();
+      final sns = List<String>.from(l['sns'])..sort();
+      b.write('|${l['type_id']}:${sns.join(',')}:${acc.join(',')}');
+    }
+    final h = sha256
+        .convert(utf8.encode(b.toString()))
+        .toString()
+        .toUpperCase();
+    return '${h.substring(0, 4)}-${h.substring(4, 8)}-${h.substring(8, 12)}';
+  }
+
+  static bool sealOk(String id) {
+    final l = logs.get(id);
+    return l == null || l['seal'] == null || seal(id, l) == l['seal'];
+  }
+
   /// [lines]: [{type_id, unit_ids: List<String>, acc: Map<String,int>}]
   static Future<void> openLog({
     required String note,
     required String fromId,
     required String toId,
     required List<Map<String, dynamic>> lines,
+    Uint8List? sigFrom,
+    Uint8List? sigTo,
   }) async {
-    final all = [
-      for (final l in lines) ...(l['unit_ids'] as List<String>),
-    ];
+    final all = [for (final l in lines) ...(l['unit_ids'] as List<String>)];
     for (final u in all) {
       if (units.get(u)?['status'] != 'IN_STORE') {
         throw tr('A selected unit is not in store');
@@ -316,30 +408,29 @@ class Db {
           'acc': l['acc'],
         },
     ];
-    final number = ((meta.get('log_counter') as int?) ?? 0) + 1;
-    await meta.put('log_counter', number);
     final id = _id();
-    await logs.put(id, {
-      'log_number': number,
-      'date': DateTime.now().millisecondsSinceEpoch,
+    final rec = <String, dynamic>{
+      'log_number': null, // Firestore assigns the next number on first sync
+      'date': now(),
       'note': note,
       'from_id': fromId,
       'to_id': toId,
       'unit_ids': all,
       'lines': stored,
-    });
-    for (final u in all) {
-      await units.put(u, {
-        ...units.get(u)!,
-        'status': 'OUT',
-        'holder_id': toId,
-      });
+    };
+    if (sigFrom != null && sigTo != null) {
+      rec['sig_from'] = sigFrom;
+      rec['sig_to'] = sigTo;
+      rec['sig_at'] = now();
+      rec['seal'] = seal(id, rec);
     }
+    await stamp(logs, id, rec);
+    await recomputeUnits();
   }
 
   static Future<void> closeLog(String id, String fromId, String toId) async {
     final log = logs.get(id)!;
-    await logs.put(id, {
+    await stamp(logs, id, {
       ...log,
       'back_date': DateTime.now().millisecondsSinceEpoch,
       'back_from_id': fromId,
@@ -364,7 +455,15 @@ class Db {
     if (note.trim().isEmpty) throw tr('Description is required');
     final log = logs.get(id)!;
     final closed = log['back_from_id'] != null;
-    await logs.put(id, {
+    if (log['sig_at'] != null &&
+        (note.trim() != log['note'] ||
+            fromId != log['from_id'] ||
+            toId != log['to_id'])) {
+      throw tr(
+        'This log is signed. Description and handover people cannot be changed.',
+      );
+    }
+    await stamp(logs, id, {
       ...log,
       'note': note.trim(),
       'from_id': fromId,
@@ -372,30 +471,14 @@ class Db {
       if (closed) 'back_from_id': backFromId ?? log['back_from_id'],
       if (closed) 'back_to_id': backToId ?? log['back_to_id'],
     });
-    if (!closed) {
-      for (final u in log['unit_ids']) {
-        final unit = units.get(u);
-        if (unit != null) await units.put(u, {...unit, 'holder_id': toId});
-      }
-    }
+    await recomputeUnits();
   }
 
   /// Deletes a log. An open log first puts its units back in store.
   static Future<void> deleteLog(String id) async {
     final log = logs.get(id);
     if (log == null) return;
-    if (log['back_from_id'] == null) {
-      for (final u in log['unit_ids']) {
-        final unit = units.get(u);
-        if (unit != null) {
-          await units.put(u, {
-            ...unit,
-            'status': 'IN_STORE',
-            'holder_id': null,
-          });
-        }
-      }
-    }
-    await logs.delete(id);
+    await erase(logs, id);
+    await recomputeUnits();
   }
 }

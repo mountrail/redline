@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'lang.dart';
 import 'logistics_screen.dart';
 import 'personel_screen.dart';
+import 'sync.dart';
 import 'terminal.dart';
 import 'theme.dart';
 
@@ -57,21 +58,28 @@ class _HomeState extends State<Home> {
                       Row(
                         children: [
                           Expanded(
-                            child: Text(
-                              'REDLINE // ${tr('MAIN MENU')}',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                letterSpacing: 2,
-                                fontWeight: FontWeight.bold,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'REDLINE // ${tr('MAIN MENU')}',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  letterSpacing: 2,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ),
+                          const SyncButton(),
                           TextButton.icon(
                             onPressed: toggleLang,
                             icon: const Icon(Icons.language, size: 18),
                             label: Text(
                               lang.value.toUpperCase(),
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ],
@@ -83,8 +91,10 @@ class _HomeState extends State<Home> {
                           title: Text(
                             '${(i + 1).toString().padLeft(2, '0')}  ${tr(_modules[i].$1)}',
                           ),
-                          trailing:
-                              const Icon(Icons.chevron_right, color: kDim),
+                          trailing: const Icon(
+                            Icons.chevron_right,
+                            color: kDim,
+                          ),
                           onTap: () {
                             _focus.unfocus();
                             Navigator.push(

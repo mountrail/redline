@@ -50,6 +50,13 @@ dependencies:
   network_info_plus: ^6.0.0
   url_launcher: ^6.3.0
   permission_handler: 12.0.1
+  crypto: ^3.0.6
+  pdf: ^3.11.3
+  printing: ^5.14.2
+  barcode: ^2.2.9
+  excel: ^4.0.6
+  path_provider: ^2.1.5
+  share_plus: ^10.1.4
 
 dev_dependencies:
   flutter_test:
@@ -72,7 +79,8 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
-
+  assets:
+      - assets/logos/
   fonts:
     - family: Consolas
       fonts:

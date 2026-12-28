@@ -17,65 +17,36 @@ rules_version = '2';
 // user in practice, keep it — it's still the difference between "only
 // devices signed into this app" and "anyone with your Firestore project ID."
 // -----------------------------------------------------------------------------
-
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    match /personel/{personelId} {
-      allow read, write: if request.auth != null;
+    function signedIn() { return request.auth != null; }
+    function d() { return request.resource.data; }
+    function stamped() {
+      return d().rev is int && d().upd is int && d().dev is string && d().sv == request.time;
     }
 
-    match /item/{itemId} {
-      allow read: if request.auth != null;
-      // Field-level updates to item are only ever current_status /
-      // current_holder_id / last_history_id (from the two transactions) or
-      // sn/name (from item creation/edit) — never a free-for-all write.
-      allow write: if request.auth != null;
+    // Records: every write must be exactly rev+1 (old docs without rev count as 0).
+    // This makes the server reject stale writes even from a buggy client.
+    match /{col}/{id} {
+      allow read: if signedIn() && col in ['rl_people', 'rl_types', 'rl_units', 'rl_logs'];
+      allow create: if signedIn() && col in ['rl_people', 'rl_types', 'rl_units', 'rl_logs']
+        && stamped() && d().rev == 1;
+      allow update: if signedIn() && col in ['rl_people', 'rl_types', 'rl_units', 'rl_logs']
+        && stamped() && d().rev == resource.data.get('rev', 0) + 1;
+      allow delete: if false; // deletes are soft (deleted: true)
     }
 
-    match /history/{historyId} {
-      allow read: if request.auth != null;
-
-      // A new history record must always start OUT, with the return
-      // fields explicitly null and the three required FK/keterangan
-      // fields present as strings.
-      allow create: if request.auth != null
-        && request.resource.data.item_id is string
-        && request.resource.data.pergi_dari_id is string
-        && request.resource.data.pergi_ke_id is string
-        && request.resource.data.keterangan is string
-        && request.resource.data.status == 'OUT'
-        && request.resource.data.tanggal_kembali == null;
-
-      // The only legal update is closing an OUT record into RETURNED —
-      // never editing pergi_* fields or re-opening a RETURNED one.
-      allow update: if request.auth != null
-        && resource.data.status == 'OUT'
-        && request.resource.data.status == 'RETURNED'
-        && request.resource.data.item_id == resource.data.item_id
-        && request.resource.data.pergi_dari_id == resource.data.pergi_dari_id
-        && request.resource.data.pergi_ke_id == resource.data.pergi_ke_id;
-
-      // History is a permanent, append-only audit log.
-      allow delete: if false;
+    // Uniqueness claims (NRP / item name / serial number -> owner record id).
+    match /rl_claims/{id} {
+      allow read, delete: if signedIn();
+      allow create, update: if signedIn() && d().owner is string;
     }
 
-    // Uniqueness-index documents for optional NRP/SN. Doc ID IS the value
-    // being reserved (see LogisticsRepository), so "does this doc exist"
-    // is the uniqueness check. Never mutated once created — a changed
-    // NRP/SN means deleting the old index doc and creating a new one,
-    // which this app doesn't currently do (add NRP/SN edit support here if
-    // that becomes a real need).
-    match /personel_nrp_index/{nrp} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null;
-      allow update, delete: if false;
-    }
-
-    match /item_sn_index/{sn} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null;
-      allow update, delete: if false;
+    // Log number counter: can only go up.
+    match /rl_meta/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && id == 'log_counter' && d().n is int;
+      allow update: if signedIn() && id == 'log_counter' && d().n > resource.data.n;
     }
   }
 }
