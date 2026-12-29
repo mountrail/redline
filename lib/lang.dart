@@ -29,6 +29,35 @@ const _id = {
   'TAP TO SELECT': 'KETUK UNTUK PILIH', 'SELECT ITEM': 'PILIH BARANG',
   'SELECT PERSON': 'PILIH PERSONEL', '(deleted)': '(dihapus)',
   'unit': 'unit', 'units': 'unit', 'IN STORE': 'DI GUDANG',
+  // auth
+  'LOGIN': 'MASUK',
+  'LOGOUT': 'KELUAR AKUN',
+  'PASSWORD': 'KATA SANDI',
+  'LOCK': 'KUNCI',
+  'LOCKED': 'TERKUNCI', 'NEW PIN': 'PIN BARU', 'ENTER PIN': 'MASUKKAN PIN',
+  'SET A 6-DIGIT PIN': 'BUAT PIN 6 ANGKA', 'REPEAT THE PIN': 'ULANGI PIN',
+  'FORGOT PIN? LOG OUT': 'LUPA PIN? KELUAR AKUN',
+  'CANCEL (LOG OUT)': 'BATAL (KELUAR AKUN)',
+  'Wrong PIN': 'PIN salah',
+  'PINs do not match. Start again.': 'PIN tidak sama. Ulangi.',
+  'Wrong NRP or password': 'NRP atau kata sandi salah',
+  'No connection': 'Tidak ada koneksi',
+  'Too many attempts. Try again later.':
+      'Terlalu banyak percobaan. Coba lagi nanti.',
+  'Enter NRP and password': 'Isi NRP dan kata sandi',
+  'Not authorized. Ask the admin.': 'Tidak diizinkan. Hubungi admin.',
+  'Could not check access. Try again.': 'Gagal memeriksa akses. Coba lagi.',
+  'Accounts are created by the admin.': 'Akun dibuat oleh admin.',
+  'Too many wrong PINs. Log in again.':
+      'PIN salah terlalu sering. Masuk ulang.',
+  'Locked. Try again in': 'Terkunci. Coba lagi dalam',
+  'Log out?': 'Keluar akun?',
+  'changes are not synced yet.': 'perubahan belum tersinkron.',
+  'You need a network connection to log in again.':
+      'Perlu koneksi internet untuk masuk lagi.',
+  'Only the admin can delete logs.': 'Hanya admin yang dapat menghapus log.',
+  'Admin only': 'Khusus admin',
+
   // log
   'OPEN': 'TERBUKA', 'CLOSED': 'DITUTUP', 'OUT': 'KELUAR', 'IN': 'MASUK',
   'handed over by': 'diserahkan oleh', 'received by': 'diterima oleh',

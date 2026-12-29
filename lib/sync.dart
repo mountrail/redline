@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'auth.dart';
 import 'conflicts.dart';
 import 'data.dart';
 import 'lang.dart';
@@ -19,7 +20,7 @@ List<(Box<Map>, String)> get _sets => [
 ];
 
 const _derived = {'status', 'holder_id'}; // recomputed from logs, never synced
-const _strip = {'rev', 'sv', 'deleted', 'dev', ..._derived};
+const _strip = {'rev', 'sv', 'deleted', 'dev', 'by', ..._derived};
 
 dynamic _toRemote(dynamic v) {
   if (v is Uint8List) return Blob(v);
@@ -97,7 +98,7 @@ class Sync {
 
   static Future<SyncResult> _run() async {
     final auth = FirebaseAuth.instance;
-    if (auth.currentUser == null) await auth.signInAnonymously();
+    if (auth.currentUser == null) throw tr('Not logged in');
     final fs = FirebaseFirestore.instance;
     var pulled = 0, pushed = 0;
     for (var pass = 0; pass < 3; pass++) {
@@ -165,7 +166,9 @@ class Sync {
 
     Map<String, dynamic> remote() =>
         Map<String, dynamic>.from(_fromRemote(r) as Map)
-          ..removeWhere((k, _) => k == 'sv' || k == 'deleted' || k == 'dev')
+          ..removeWhere(
+            (k, _) => k == 'sv' || k == 'deleted' || k == 'dev' || k == 'by',
+          )
           ..['rev'] = rr;
     Future<bool> take() async {
       await box.put(id, remote());
@@ -249,7 +252,9 @@ class Sync {
     final remote = d == null
         ? null
         : (Map<String, dynamic>.from(_fromRemote(d) as Map)
-            ..removeWhere((k, _) => k == 'sv' || k == 'deleted' || k == 'dev')
+            ..removeWhere(
+              (k, _) => k == 'sv' || k == 'deleted' || k == 'dev' || k == 'by',
+            )
             ..['rev'] = rr);
     await Clash.open(
       '${box.name}/$id',
@@ -294,6 +299,7 @@ class Sync {
     String id,
   ) async {
     final key = '${box.name}/$id';
+    final uid = FirebaseAuth.instance.currentUser!.uid;
     final pend = Db.pending.get(key) as Map?;
     final seen = pend?['at'];
     final del = pend?['del'] == true;
@@ -328,6 +334,7 @@ class Sync {
           'rev': newRev,
           'upd': Db.now(),
           'dev': Db.device,
+          'by': uid,
           'sv': FieldValue.serverTimestamp(),
         });
         return true;
@@ -373,6 +380,7 @@ class Sync {
         'rev': newRev,
         'upd': (local['upd'] as num?)?.toInt() ?? Db.now(),
         'dev': Db.device,
+        'by': uid,
         'sv': FieldValue.serverTimestamp(),
       });
       return true;
@@ -420,6 +428,8 @@ class SyncButton extends StatelessWidget {
         ),
       );
     } catch (e) {
+      if (e is FirebaseException && e.code == 'permission-denied')
+        Auth.recheck();
       m.showSnackBar(SnackBar(content: Text('${tr('SYNC FAILED')}: $e')));
     }
   }

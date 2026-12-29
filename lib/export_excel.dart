@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'data.dart';
+import 'lang.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -45,6 +46,10 @@ void _sheet(
 /// share sheet (save to Files / Drive, send by WhatsApp, ...).
 Future<void> exportExcel(BuildContext context) async {
   final messenger = ScaffoldMessenger.of(context);
+  if (!Db.isAdmin) {
+    messenger.showSnackBar(SnackBar(content: Text(tr('Admin only'))));
+    return;
+  }
   try {
     final ex = Excel.createExcel();
     final logs = Db.logs.toMap().entries.toList()

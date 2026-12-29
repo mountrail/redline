@@ -6,6 +6,8 @@ import 'personel_screen.dart';
 import 'sync.dart';
 import 'terminal.dart';
 import 'theme.dart';
+import 'auth.dart';
+import 'data.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -81,6 +83,24 @@ class _HomeState extends State<Home> {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${Db.meta.get('user_name') ?? ''} [${Db.isAdmin ? 'ADMIN' : 'OFFICER'}]',
+                              style: kLabel,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: Auth.lockNow,
+                            child: Text(tr('LOCK')),
+                          ),
+                          TextButton(
+                            onPressed: () => confirmLogout(context),
+                            child: Text(tr('LOGOUT')),
                           ),
                         ],
                       ),

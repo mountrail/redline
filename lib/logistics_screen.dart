@@ -59,11 +59,12 @@ class LogisticsScreen extends StatelessWidget {
         appBar: AppBar(
           title: Text('REDLINE // ${tr('LOGISTICS')}'),
           actions: [
-            IconButton(
-              icon: const Icon(Icons.table_view),
-              tooltip: tr('Export Excel'),
-              onPressed: () => exportExcel(context),
-            ),
+            if (Db.isAdmin)
+              IconButton(
+                icon: const Icon(Icons.table_view),
+                tooltip: tr('Export Excel'),
+                onPressed: () => exportExcel(context),
+              ),
             const SyncButton(),
           ],
           bottom: TabBar(

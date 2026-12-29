@@ -20,6 +20,7 @@ import 'lang.dart';
 ///           back_date, back_from_id, back_to_id
 ///           (old logs have a single top-level `acc` instead of `lines`)
 class Db {
+  static bool isAdmin = false;
   static late Box<Map> people, types, units, logs;
   static late Box meta, pending, clash;
 
@@ -488,6 +489,7 @@ class Db {
 
   /// Deletes a log. An open log first puts its units back in store.
   static Future<void> deleteLog(String id) async {
+    if (!isAdmin) throw tr('Only the admin can delete logs.');
     final log = logs.get(id);
     if (log == null) return;
     await erase(logs, id);
