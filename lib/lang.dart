@@ -146,4 +146,13 @@ const _id = {
   'WARNING: DATA CHANGED AFTER SIGNING':
       'PERINGATAN: DATA BERUBAH SETELAH DITANDATANGANI',
   'This log is signed. Description and handover people cannot be changed.': 'Log ini sudah ditandatangani. Deskripsi dan orang serah terima tidak dapat diubah.',
+
+  // setting
+  'SETTINGS': 'PENGATURAN',
+  'ACCOUNT': 'AKUN',
+  'SESSION': 'SESI',
+  'days left': 'hari lagi',
+  'LANGUAGE': 'BAHASA', 'PIN LOCK': 'KUNCI PIN', 'ON': 'AKTIF', 'OFF': 'MATI',
+  'CHANGE PIN': 'GANTI PIN', 'LOCK NOW': 'KUNCI SEKARANG',
+  'Anyone holding this unlocked phone can open the app.': 'Siapa pun yang memegang ponsel yang tidak terkunci dapat membuka aplikasi.',
 };

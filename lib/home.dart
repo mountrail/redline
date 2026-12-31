@@ -8,6 +8,7 @@ import 'terminal.dart';
 import 'theme.dart';
 import 'auth.dart';
 import 'data.dart';
+import 'settings_screen.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -20,6 +21,7 @@ class _HomeState extends State<Home> {
   static final _modules = <(String, Widget Function())>[
     ('LOGISTICS', () => const LogisticsScreen()),
     ('PERSONNEL', () => const PersonelScreen()),
+    ('SETTINGS', () => const SettingsScreen()),
   ];
 
   final _term = TerminalSession();
@@ -60,49 +62,23 @@ class _HomeState extends State<Home> {
                       Row(
                         children: [
                           Expanded(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                'REDLINE // ${tr('MAIN MENU')}',
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  letterSpacing: 2,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SyncButton(),
-                          TextButton.icon(
-                            onPressed: toggleLang,
-                            icon: const Icon(Icons.language, size: 18),
-                            label: Text(
-                              lang.value.toUpperCase(),
+                            child: Text(
+                              'REDLINE // ${tr('MAIN MENU')}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
+                                fontSize: 18,
+                                letterSpacing: 2,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                           ),
+                          const SyncButton(),
                         ],
                       ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${Db.meta.get('user_name') ?? ''} [${Db.isAdmin ? 'ADMIN' : 'OFFICER'}]',
-                              style: kLabel,
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: Auth.lockNow,
-                            child: Text(tr('LOCK')),
-                          ),
-                          TextButton(
-                            onPressed: () => confirmLogout(context),
-                            child: Text(tr('LOGOUT')),
-                          ),
-                        ],
+                      Text(
+                        '${Db.meta.get('user_name') ?? ''} [${Db.isAdmin ? 'ADMIN' : 'OFFICER'}]',
+                        style: kLabel,
                       ),
                       const SizedBox(height: 16),
                       for (var i = 0; i < _modules.length; i++)

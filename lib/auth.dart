@@ -13,12 +13,13 @@ import 'lang.dart';
 import 'theme.dart';
 
 /// Password login again after this long (needs a network connection).
-const kSessionHours = 24;
+const kSessionHours = 24 * 30; // one month
 
 /// PIN again after this long in the background.
 const kLockMinutes = 5;
 
-const _domain = 'redline.local'; // never a real mailbox: NRP -> nrp@redline.local
+const _domain =
+    'redline.local'; // never a real mailbox: NRP -> nrp@redline.local
 const _store = FlutterSecureStorage();
 
 /// Login state. Accounts are created by the admin in the Firebase console;
@@ -33,12 +34,15 @@ class Auth {
 
   static bool get sessionOk {
     final at = Db.meta.get('login_at') as int?;
-    return user != null && at != null && Db.now() - at < kSessionHours * 3600 * 1000;
+    return user != null &&
+        at != null &&
+        Db.now() - at < kSessionHours * 3600 * 1000;
   }
 
   static void _toRoot() => nav.currentState?.popUntil((r) => r.isFirst);
 
   static void lockNow() {
+    if (!Pin.enabled) return;
     _toRoot();
     locked = true;
     changed();
@@ -48,11 +52,15 @@ class Auth {
     final id = nrp.trim().toLowerCase();
     if (id.isEmpty || password.isEmpty) throw tr('Enter NRP and password');
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(email: '$id@$_domain', password: password);
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: '$id@$_domain',
+        password: password,
+      );
     } on FirebaseAuthException catch (e) {
       var msg = 'Wrong NRP or password';
       if (e.code == 'network-request-failed') msg = 'No connection';
-      if (e.code == 'too-many-requests') msg = 'Too many attempts. Try again later.';
+      if (e.code == 'too-many-requests')
+        msg = 'Too many attempts. Try again later.';
       throw tr(msg);
     }
     try {
@@ -76,7 +84,8 @@ class Auth {
         .doc(user!.uid)
         .get(const GetOptions(source: Source.server));
     final d = s.data();
-    if (d == null || d['active'] != true) throw tr('Not authorized. Ask the admin.');
+    if (d == null || d['active'] != true)
+      throw tr('Not authorized. Ask the admin.');
     await Db.meta.put('role', '${d['role'] ?? 'officer'}');
     await Db.meta.put('user_name', '${d['name'] ?? ''}');
     Db.isAdmin = d['role'] == 'admin';
@@ -97,6 +106,7 @@ class Auth {
     _toRoot();
     await FirebaseAuth.instance.signOut();
     await Pin.clear();
+    await Db.meta.delete('pin_on'); // the next user starts with the lock on
     await Db.meta.delete('login_at');
     await Db.meta.delete('role');
     await Db.meta.delete('user_name');
@@ -109,13 +119,17 @@ class Auth {
 /// 6-digit PIN kept only on this phone (salted hash in the secure storage).
 class Pin {
   static bool isSet = false;
+  static bool get enabled => Db.meta.get('pin_on') != false; // default: on
+  static Future<void> load() async =>
+      isSet = await _store.read(key: 'pin_hash') != null;
 
-  static Future<void> load() async => isSet = await _store.read(key: 'pin_hash') != null;
-
-  static String _h(String salt, String pin) => sha256.convert(utf8.encode('$salt:$pin')).toString();
+  static String _h(String salt, String pin) =>
+      sha256.convert(utf8.encode('$salt:$pin')).toString();
 
   static Future<void> set(String pin) async {
-    final salt = base64Url.encode(List.generate(16, (_) => Random.secure().nextInt(256)));
+    final salt = base64Url.encode(
+      List.generate(16, (_) => Random.secure().nextInt(256)),
+    );
     await _store.write(key: 'pin_salt', value: salt);
     await _store.write(key: 'pin_hash', value: _h(salt, pin));
     await _store.write(key: 'pin_fail', value: '0');
@@ -148,7 +162,11 @@ class Pin {
       await Auth.logout();
       return tr('Too many wrong PINs. Log in again.');
     }
-    if (n >= 3) await _store.write(key: 'pin_until', value: '${Db.now() + 30000 * (n - 2)}');
+    if (n >= 3)
+      await _store.write(
+        key: 'pin_until',
+        value: '${Db.now() + 30000 * (n - 2)}',
+      );
     return tr('Wrong PIN');
   }
 }
@@ -163,8 +181,14 @@ Future<void> confirmLogout(BuildContext c) async {
         '${tr('You need a network connection to log in again.')}',
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('CANCEL'))),
-        TextButton(onPressed: () => Navigator.pop(d, true), child: Text(tr('LOGOUT'))),
+        TextButton(
+          onPressed: () => Navigator.pop(d, false),
+          child: Text(tr('CANCEL')),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(d, true),
+          child: Text(tr('LOGOUT')),
+        ),
       ],
     ),
   );
@@ -208,7 +232,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.paused) _bgAt = Db.now();
     if (s == AppLifecycleState.resumed) {
-      if (_bgAt != 0 && Db.now() - _bgAt > kLockMinutes * 60000) {
+      if (Pin.enabled &&
+          _bgAt != 0 &&
+          Db.now() - _bgAt > kLockMinutes * 60000) {
         Auth.lockNow();
       } else if (!Auth.sessionOk) {
         Auth.nav.currentState?.popUntil((r) => r.isFirst);
@@ -221,8 +247,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (!Auth.sessionOk) return const LoginScreen();
-    if (!Pin.isSet) return const PinScreen(key: ValueKey('set'), setup: true);
-    if (Auth.locked) return const PinScreen(key: ValueKey('unlock'), setup: false);
+    if (Pin.enabled && !Pin.isSet)
+      return const PinScreen(key: ValueKey('set'), setup: true);
+    if (Pin.enabled && Auth.locked)
+      return const PinScreen(key: ValueKey('unlock'), setup: false);
     return widget.child;
   }
 }
@@ -274,7 +302,11 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               Text(
                 'REDLINE // ${tr('LOGIN')}',
-                style: const TextStyle(fontSize: 18, letterSpacing: 2, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 18,
+                  letterSpacing: 2,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 24),
               TextField(
@@ -295,12 +327,25 @@ class _LoginScreenState extends State<LoginScreen> {
               if (_err != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(_err!, style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),
+                  child: Text(
+                    _err!,
+                    style: const TextStyle(
+                      color: kRed,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
               const SizedBox(height: 20),
-              FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? '...' : tr('LOGIN'))),
+              FilledButton(
+                onPressed: _busy ? null : _go,
+                child: Text(_busy ? '...' : tr('LOGIN')),
+              ),
               const SizedBox(height: 16),
-              Text(tr('Accounts are created by the admin.'), style: kLabel, textAlign: TextAlign.center),
+              Text(
+                tr('Accounts are created by the admin.'),
+                style: kLabel,
+                textAlign: TextAlign.center,
+              ),
             ],
           ),
         ),
@@ -311,8 +356,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
 /// [setup]: choose a PIN (typed twice). Otherwise: enter the PIN to unlock.
 class PinScreen extends StatefulWidget {
-  const PinScreen({super.key, required this.setup});
-  final bool setup;
+  const PinScreen({super.key, required this.setup, this.inRoute = false});
+  final bool setup,
+      inRoute; // inRoute: opened from Settings, so it has a back button
 
   @override
   State<PinScreen> createState() => _PinScreenState();
@@ -338,8 +384,13 @@ class _PinScreenState extends State<PinScreen> {
         _msg = null;
       } else if (_first == v) {
         await Pin.set(v);
-        Auth.locked = false;
-        Auth.changed();
+        if (widget.inRoute) {
+          await Db.meta.put('pin_on', true);
+          if (mounted) Navigator.pop(context, true);
+        } else {
+          Auth.locked = false;
+          Auth.changed();
+        }
         return;
       } else {
         _first = null;
@@ -366,6 +417,7 @@ class _PinScreenState extends State<PinScreen> {
         ? tr(_first == null ? 'SET A 6-DIGIT PIN' : 'REPEAT THE PIN')
         : tr('ENTER PIN');
     return Scaffold(
+      appBar: widget.inRoute ? AppBar() : null,
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -377,7 +429,11 @@ class _PinScreenState extends State<PinScreen> {
                 Text(
                   'REDLINE // ${tr(widget.setup ? 'NEW PIN' : 'LOCKED')}',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 18, letterSpacing: 2, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 28),
                 Text(title, textAlign: TextAlign.center, style: kLabel),
@@ -399,14 +455,24 @@ class _PinScreenState extends State<PinScreen> {
                     child: Text(
                       _msg!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: kRed, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        color: kRed,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 const SizedBox(height: 24),
-                TextButton(
-                  onPressed: () => confirmLogout(context),
-                  child: Text(tr(widget.setup ? 'CANCEL (LOG OUT)' : 'FORGOT PIN? LOG OUT')),
-                ),
+                if (!widget.inRoute)
+                  TextButton(
+                    onPressed: () => confirmLogout(context),
+                    child: Text(
+                      tr(
+                        widget.setup
+                            ? 'CANCEL (LOG OUT)'
+                            : 'FORGOT PIN? LOG OUT',
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
