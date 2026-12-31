@@ -17,7 +17,8 @@ const _kinds = {
 };
 
 String _canon(dynamic v) {
-  if (v is Uint8List) return 'b${v.length}:${v.fold<int>(0, (h, x) => (h * 31 + x) & 0x7fffffff)}';
+  if (v is Uint8List)
+    return 'b${v.length}:${v.fold<int>(0, (h, x) => (h * 31 + x) & 0x7fffffff)}';
   if (v is Map) {
     final k = v.keys.map((e) => '$e').toList()..sort();
     return '{${k.map((x) => '$x:${_canon(v[x])}').join(',')}}';
@@ -26,17 +27,27 @@ String _canon(dynamic v) {
   return '$v';
 }
 
-String _num(Map m) => m['log_number'] == null ? tr('PENDING') : m['log_number'].toString().padLeft(3, '0');
-String _d(dynamic ms) =>
-    ms == null ? '-' : DateTime.fromMillisecondsSinceEpoch((ms as num).toInt()).toString().substring(0, 16);
+String _num(Map m) => m['log_number'] == null
+    ? tr('PENDING')
+    : m['log_number'].toString().padLeft(3, '0');
+String _d(dynamic ms) => ms == null
+    ? '-'
+    : DateTime.fromMillisecondsSinceEpoch((ms as num).toInt())
+          .toString()
+          .substring(0, 16);
 
 // ============================================================ stored clashes
 
 /// A record changed on two devices (or deleted on one), or a duplicate NRP /
 /// name / SN. Both versions are kept until the user decides.
 class Clash {
-  static Box<Map> box(String key) =>
-      [Db.people, Db.types, Db.units, Db.logs].firstWhere((b) => b.name == key.split('/').first);
+  static Box<Map> box(String key) => [
+    Db.people,
+    Db.types,
+    Db.units,
+    Db.options,
+    Db.logs,
+  ].firstWhere((b) => b.name == key.split('/').first);
   static String id(String key) => key.substring(key.indexOf('/') + 1);
 
   /// Same content apart from bookkeeping fields -> not a real conflict.
@@ -48,12 +59,27 @@ class Clash {
     return _canon(s(a)) == _canon(s(b));
   }
 
-  static Future<void> open(String key, String kind, Map? local, Map? remote, int ru, {String? owner}) =>
-      Db.clash.put(key, {'kind': kind, 'local': local, 'remote': remote, 'ru': ru, if (owner != null) 'owner': owner});
+  static Future<void> open(
+    String key,
+    String kind,
+    Map? local,
+    Map? remote,
+    int ru, {
+    String? owner,
+  }) => Db.clash.put(key, {
+    'kind': kind,
+    'local': local,
+    'remote': remote,
+    'ru': ru,
+    if (owner != null) 'owner': owner,
+  });
 
   /// Our version wins: it is written as remote rev + 1 on the next sync.
   static Future<void> keepLocal(String key) async {
-    final c = Db.clash.get(key) as Map, b = box(key), i = id(key), ru = c['ru'] as int;
+    final c = Db.clash.get(key) as Map,
+        b = box(key),
+        i = id(key),
+        ru = c['ru'] as int;
     final cur = b.get(i);
     if (cur == null) {
       await Db.pending.put(key, {'del': true, 'rev': ru, 'at': Db.now()});
@@ -81,13 +107,18 @@ class Clash {
   /// Person / item name only: fill empty fields from the other side, union additional items.
   static Future<void> merge(String key) async {
     final c = Db.clash.get(key) as Map, b = box(key), i = id(key);
-    final l = Map<dynamic, dynamic>.from((b.get(i) ?? c['local']) as Map), r = c['remote'] as Map;
+    final l = Map<dynamic, dynamic>.from((b.get(i) ?? c['local']) as Map),
+        r = c['remote'] as Map;
     for (final e in r.entries) {
       if (_skip.contains(e.key)) continue;
       final lv = l[e.key];
       if (e.key == 'accessories' && lv is List) {
         final seen = lv.map((x) => '$x'.toLowerCase()).toSet();
-        l[e.key] = [...lv, for (final x in e.value as List) if (seen.add('$x'.toLowerCase())) x];
+        l[e.key] = [
+          ...lv,
+          for (final x in e.value as List)
+            if (seen.add('$x'.toLowerCase())) x,
+        ];
       } else if (lv == null || (lv is String && lv.isEmpty)) {
         l[e.key] = e.value;
       }
@@ -100,26 +131,52 @@ class Clash {
   /// Duplicate: our record is the same real thing as the existing one. Logs and
   /// units that pointed at ours are re-pointed, ours is deleted. Returns an error text.
   static Future<String?> mergeInto(String key) async {
-    final c = Db.clash.get(key) as Map, b = box(key), from = id(key), into = c['owner'] as String;
+    final c = Db.clash.get(key) as Map,
+        b = box(key),
+        from = id(key),
+        into = c['owner'] as String;
     final target = b.get(into);
-    if (target == null) return tr('Target not downloaded yet. Sync again first.');
+    if (target == null)
+      return tr('Target not downloaded yet. Sync again first.');
     dynamic sw(dynamic v) => v == from ? into : v;
-    List ids(dynamic raw) => <dynamic>{for (final u in (raw as List? ?? const [])) sw(u)}.toList();
+    List ids(dynamic raw) =>
+        <dynamic>{for (final u in (raw as List? ?? const [])) sw(u)}.toList();
 
     if (b == Db.types) {
       final acc = List<String>.from(target['accessories'] ?? const []);
       final seen = acc.map((a) => a.toLowerCase()).toSet();
       final add = [
-        for (final a in List<String>.from(b.get(from)?['accessories'] ?? const []))
+        for (final a in List<String>.from(
+          b.get(from)?['accessories'] ?? const [],
+        ))
           if (seen.add(a.toLowerCase())) a,
       ];
-      if (add.isNotEmpty) await Db.stamp(b, into, {...target, 'accessories': [...acc, ...add]});
+      if (add.isNotEmpty)
+        await Db.stamp(b, into, {
+          ...target,
+          'accessories': [...acc, ...add],
+        });
       for (final e in Db.units.toMap().entries) {
-        if (e.value['type_id'] == from) await Db.stamp(Db.units, e.key as String, {...e.value, 'type_id': into});
+        if (e.value['type_id'] == from)
+          await Db.stamp(Db.units, e.key as String, {
+            ...e.value,
+            'type_id': into,
+          });
+      }
+    }
+    if (b == Db.options) {
+      for (final e in Db.people.toMap().entries) {
+        if (e.value['leting_id'] == from) {
+          await Db.stamp(Db.people, e.key as String, {
+            ...e.value,
+            'leting_id': into,
+          });
+        }
       }
     }
     for (final e in Db.logs.toMap().entries) {
-      final l = Map<dynamic, dynamic>.from(e.value), n = Map<dynamic, dynamic>.from(e.value);
+      final l = Map<dynamic, dynamic>.from(e.value),
+          n = Map<dynamic, dynamic>.from(e.value);
       if (b == Db.people) {
         for (final k in _who) {
           if (l[k] != null) n[k] = sw(l[k]);
@@ -154,9 +211,12 @@ class Overlap {
 }
 
 int _start(Map m) => (m['date'] as num?)?.toInt() ?? 0;
-int _end(Map m) => m['back_from_id'] == null ? (1 << 62) : ((m['back_date'] as num?)?.toInt() ?? (1 << 62));
+int _end(Map m) => m['back_from_id'] == null
+    ? (1 << 62)
+    : ((m['back_date'] as num?)?.toInt() ?? (1 << 62));
 bool _okPair(MapEntry x, MapEntry y) =>
-    List.from(x.value['ok_with'] ?? const []).contains(y.key) || List.from(y.value['ok_with'] ?? const []).contains(x.key);
+    List.from(x.value['ok_with'] ?? const []).contains(y.key) ||
+    List.from(y.value['ok_with'] ?? const []).contains(x.key);
 
 List<Overlap> findOverlaps() {
   final byUnit = <String, List<MapEntry<dynamic, Map>>>{};
@@ -171,10 +231,16 @@ List<Overlap> findOverlaps() {
     for (var i = 0; i < l.length; i++) {
       for (var j = i + 1; j < l.length; j++) {
         final x = l[i], y = l[j];
-        if (!(_start(x.value) < _end(y.value) && _start(y.value) < _end(x.value)) || _okPair(x, y)) continue;
+        if (!(_start(x.value) < _end(y.value) &&
+                _start(y.value) < _end(x.value)) ||
+            _okPair(x, y))
+          continue;
         final older = _start(x.value) <= _start(y.value);
         final a = older ? x : y, b = older ? y : x;
-        (out['${a.key}|${b.key}'] ??= Overlap(a.key as String, b.key as String)).units.add(en.key);
+        (out['${a.key}|${b.key}'] ??= Overlap(
+          a.key as String,
+          b.key as String,
+        )).units.add(en.key);
       }
     }
   }
@@ -196,8 +262,12 @@ Future<void> _dropUnits(String logId, Set<String> drop) async {
   if (log['lines'] != null) {
     final out = <Map>[];
     for (final l in Db.logLines(log)) {
-      final uids = l['unit_ids'] as List<String>, sns = l['sns'] as List<String>;
-      final keep = [for (var i = 0; i < uids.length; i++) if (!drop.contains(uids[i])) i];
+      final uids = l['unit_ids'] as List<String>,
+          sns = l['sns'] as List<String>;
+      final keep = [
+        for (var i = 0; i < uids.length; i++)
+          if (!drop.contains(uids[i])) i,
+      ];
       if (keep.isEmpty) continue;
       out.add({
         ...l,
@@ -221,14 +291,24 @@ Future<void> _keepBoth(String a, String b) async {
 
 // ==================================================================== UI
 
-Future<void> _ask(BuildContext c, String text, Future<String?> Function() run) async {
+Future<void> _ask(
+  BuildContext c,
+  String text,
+  Future<String?> Function() run,
+) async {
   final yes = await showDialog<bool>(
     context: c,
     builder: (d) => AlertDialog(
       content: Text(text),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('CANCEL'))),
-        TextButton(onPressed: () => Navigator.pop(d, true), child: Text(tr('CONFIRM'))),
+        TextButton(
+          onPressed: () => Navigator.pop(d, false),
+          child: Text(tr('CANCEL')),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(d, true),
+          child: Text(tr('CONFIRM')),
+        ),
       ],
     ),
   );
@@ -239,7 +319,8 @@ Future<void> _ask(BuildContext c, String text, Future<String?> Function() run) a
   } catch (e) {
     err = '$e';
   }
-  if (err != null && c.mounted) ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(err)));
+  if (err != null && c.mounted)
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(err)));
 }
 
 String _show(String k, dynamic v) {
@@ -254,7 +335,8 @@ String _show(String k, dynamic v) {
 String _title(String key, Map? m) {
   if (m == null) return Clash.id(key);
   if (key.startsWith('${Db.logs.name}/')) return 'LOG ${_num(m)}';
-  if (key.startsWith('${Db.units.name}/')) return '${Db.types.get(m['type_id'])?['name'] ?? '?'} ${Db.label(m)}';
+  if (key.startsWith('${Db.units.name}/'))
+    return '${Db.types.get(m['type_id'])?['name'] ?? '?'} ${Db.label(m)}';
   return '${m['name'] ?? '?'}';
 }
 
@@ -277,18 +359,20 @@ Widget _clashCard(BuildContext c, String key) {
   final e = Db.clash.get(key) as Map?;
   if (e == null) return const SizedBox.shrink();
   final kind = e['kind'] as String;
-  final l = (Clash.box(key).get(Clash.id(key)) ?? e['local']) as Map?, r = e['remote'] as Map?;
-  final keys = <String>{...?l?.keys.map((k) => '$k'), ...?r?.keys.map((k) => '$k')}
-      .where((k) => !_skip.contains(k))
-      .where((k) => l == null || r == null || _canon(l[k]) != _canon(r[k]))
-      .toList()
-    ..sort();
-  final canMerge = kind == 'both_edited' &&
-      (key.startsWith('${Db.people.name}/') || key.startsWith('${Db.types.name}/'));
-  Widget btn(String label, String ask, Future<String?> Function() run) => TextButton(
-    onPressed: () => _ask(c, ask, run),
-    child: Text(tr(label)),
-  );
+  final l = (Clash.box(key).get(Clash.id(key)) ?? e['local']) as Map?,
+      r = e['remote'] as Map?;
+  final keys =
+      <String>{...?l?.keys.map((k) => '$k'), ...?r?.keys.map((k) => '$k')}
+          .where((k) => !_skip.contains(k))
+          .where((k) => l == null || r == null || _canon(l[k]) != _canon(r[k]))
+          .toList()
+        ..sort();
+  final canMerge =
+      kind == 'both_edited' &&
+      (key.startsWith('${Db.people.name}/') ||
+          key.startsWith('${Db.types.name}/'));
+  Widget btn(String label, String ask, Future<String?> Function() run) =>
+      TextButton(onPressed: () => _ask(c, ask, run), child: Text(tr(label)));
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -299,21 +383,43 @@ Widget _clashCard(BuildContext c, String key) {
       if (kind == 'duplicate')
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(tr('Merge into the existing record, or edit the NRP / name / serial number here.'), style: kLabel),
+          child: Text(
+            tr(
+              'Merge into the existing record, or edit the NRP / name / serial number here.',
+            ),
+            style: kLabel,
+          ),
         ),
       Wrap(
         spacing: 4,
         children: [
           if (kind == 'duplicate')
-            btn('MERGE INTO REMOTE', tr('Merge into the existing record. Logs that use this one will point to it.'),
-                () => Clash.mergeInto(key))
+            btn(
+              'MERGE INTO REMOTE',
+              tr(
+                'Merge into the existing record. Logs that use this one will point to it.',
+              ),
+              () => Clash.mergeInto(key),
+            )
           else ...[
-            btn('KEEP LOCAL', tr('Keep the version on this device. It replaces the remote one.'),
-                () async => Clash.keepLocal(key).then((_) => null)),
-            btn('KEEP REMOTE', tr('Keep the remote version. The local one is discarded.'),
-                () async => Clash.keepRemote(key).then((_) => null)),
+            btn(
+              'KEEP LOCAL',
+              tr(
+                'Keep the version on this device. It replaces the remote one.',
+              ),
+              () async => Clash.keepLocal(key).then((_) => null),
+            ),
+            btn(
+              'KEEP REMOTE',
+              tr('Keep the remote version. The local one is discarded.'),
+              () async => Clash.keepRemote(key).then((_) => null),
+            ),
             if (canMerge)
-              btn('MERGE', tr('Fill empty fields from the other version.'), () async => Clash.merge(key).then((_) => null)),
+              btn(
+                'MERGE',
+                tr('Fill empty fields from the other version.'),
+                () async => Clash.merge(key).then((_) => null),
+              ),
           ],
         ],
       ),
@@ -323,18 +429,29 @@ Widget _clashCard(BuildContext c, String key) {
 
 String _unitName(String id) {
   final u = Db.units.get(id);
-  return u == null ? '?' : '${Db.types.get(u['type_id'])?['name'] ?? '?'} ${Db.label(u)}';
+  return u == null
+      ? '?'
+      : '${Db.types.get(u['type_id'])?['name'] ?? '?'} ${Db.label(u)}';
 }
 
 Widget _logBox(Map m) => _box([
-  Text('LOG ${_num(m)}  [${tr(m['back_from_id'] == null ? 'OPEN' : 'CLOSED')}]', style: kBold),
+  Text(
+    'LOG ${_num(m)}  [${tr(m['back_from_id'] == null ? 'OPEN' : 'CLOSED')}]',
+    style: kBold,
+  ),
   Text(_d(m['date']), style: kLabel),
   Text('${m['note']}'),
   Text(
-    [for (final l in Db.logLines(m)) '${Db.lineName(l)} (${(l['unit_ids'] as List).length})'].join(', '),
+    [
+      for (final l in Db.logLines(m))
+        '${Db.lineName(l)} (${(l['unit_ids'] as List).length})',
+    ].join(', '),
     style: kLabel,
   ),
-  Text('${tr('OUT')}: ${Db.name(m['from_id'])} -> ${Db.name(m['to_id'])}', style: kLabel),
+  Text(
+    '${tr('OUT')}: ${Db.name(m['from_id'])} -> ${Db.name(m['to_id'])}',
+    style: kLabel,
+  ),
 ]);
 
 Widget _overlapCard(BuildContext c, Overlap o) {
@@ -365,10 +482,11 @@ Widget _overlapCard(BuildContext c, Overlap o) {
           keep(a, b, o.b),
           keep(b, a, o.a),
           TextButton(
-            onPressed: () => _ask(c, tr('Both logs stay as they are.'), () async {
-              await _keepBoth(o.a, o.b);
-              return null;
-            }),
+            onPressed: () =>
+                _ask(c, tr('Both logs stay as they are.'), () async {
+                  await _keepBoth(o.a, o.b);
+                  return null;
+                }),
             child: Text(tr('KEEP BOTH')),
           ),
         ],
@@ -383,16 +501,26 @@ class DataConflictTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Db.watch([Db.logs, Db.units, Db.types, Db.people, Db.clash]),
+    listenable: Db.watch([
+      Db.logs,
+      Db.units,
+      Db.types,
+      Db.people,
+      Db.options,
+      Db.clash,
+    ]),
     builder: (ctx, _) {
       final keys = Db.clash.keys.cast<String>().toList()..sort();
       final ov = findOverlaps();
-      if (keys.isEmpty && ov.isEmpty) return Center(child: Text(tr('NO CONFLICTS'), style: kLabel));
+      if (keys.isEmpty && ov.isEmpty)
+        return Center(child: Text(tr('NO CONFLICTS'), style: kLabel));
       return ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         itemCount: keys.length + ov.length,
         separatorBuilder: (_, __) => const Divider(height: 32),
-        itemBuilder: (_, i) => i < keys.length ? _clashCard(ctx, keys[i]) : _overlapCard(ctx, ov[i - keys.length]),
+        itemBuilder: (_, i) => i < keys.length
+            ? _clashCard(ctx, keys[i])
+            : _overlapCard(ctx, ov[i - keys.length]),
       );
     },
   );

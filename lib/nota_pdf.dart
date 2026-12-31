@@ -59,7 +59,7 @@ Future<Uint8List> buildNota(String id, Map log) async {
         .join(', ');
     rows.add([
       Db.lineName(l),
-      Db.lineSns(l).join(', '),
+      Db.lineSns(l).join('\n'),
       '${(l['unit_ids'] as List).length}',
       acc.isEmpty ? '-' : acc,
     ]);

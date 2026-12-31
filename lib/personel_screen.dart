@@ -9,6 +9,8 @@ import 'data.dart';
 import 'lang.dart';
 import 'picker.dart';
 import 'theme.dart';
+import 'options.dart';
+import 'ranks.dart';
 
 Widget _photoBox(Uint8List? bytes, double size) => Container(
   width: size,
@@ -116,12 +118,19 @@ class _PersonelScreenState extends State<PersonelScreen> {
                                   .contains(q),
                         )
                         .toList()
-                      ..sort(
-                        (a, b) =>
-                            a.value['name'].toString().toLowerCase().compareTo(
-                              b.value['name'].toString().toLowerCase(),
-                            ),
-                      );
+                      ..sort((a, b) {
+                        final r = rankOrder(a.value['pangkat'])
+                            .compareTo(rankOrder(b.value['pangkat']));
+                        return r != 0
+                            ? r
+                            : a.value['name']
+                                  .toString()
+                                  .toLowerCase()
+                                  .compareTo(
+                                    b.value['name'].toString().toLowerCase(),
+                                  );
+                      });
+
                 if (rows.isEmpty)
                   return Center(child: Text(tr('EMPTY'), style: kLabel));
                 return ListView.separated(
@@ -230,6 +239,10 @@ class PersonDetail extends StatelessWidget {
               const SizedBox(height: 20),
               _info('NAME', p['name']),
               _info('RANK', p['pangkat']),
+              _info(
+                'LETING',
+                p['leting_id'] == null ? null : Db.optionName(p['leting_id']),
+              ),
               _info('NRP', p['nrp']),
               _info('UNIT', p['satuan_kerja']),
               _info('PHONE', p['phone']),
@@ -261,7 +274,8 @@ class _PersonFormState extends State<PersonForm> {
   late final _name = TextEditingController(
     text: widget.id == null ? widget.initialName : _old['name'],
   );
-  late final _rank = TextEditingController(text: _old['pangkat']);
+  late String? _rank = _old['pangkat'];
+  late String? _leting = _old['leting_id'];
   late final _nrp = TextEditingController(text: _old['nrp']);
   late final _unit = TextEditingController(text: _old['satuan_kerja']);
   late final _phone = TextEditingController(text: _old['phone']);
@@ -269,7 +283,7 @@ class _PersonFormState extends State<PersonForm> {
 
   @override
   void dispose() {
-    for (final c in [_name, _rank, _nrp, _unit, _phone]) {
+    for (final c in [_name, _nrp, _unit, _phone]) {
       c.dispose();
     }
     super.dispose();
@@ -315,7 +329,8 @@ class _PersonFormState extends State<PersonForm> {
       final id = await Db.savePerson(
         id: widget.id,
         name: _name.text,
-        rank: _rank.text,
+        rank: _rank,
+        letingId: _leting,
         nrp: _nrp.text,
         unit: _unit.text,
         phone: _phone.text,
@@ -372,7 +387,32 @@ class _PersonFormState extends State<PersonForm> {
             ],
           ),
           _field(_name, 'Name'),
-          _field(_rank, 'Rank'),
+          _pickRow('RANK', _rank ?? '-', () async {
+            final v = await pickFrom(
+              context,
+              title: 'SELECT RANK',
+              items: rankItems(_rank),
+              current: _rank,
+            );
+            if (v != null) setState(() => _rank = v.isEmpty ? null : v);
+          }),
+          _pickRow(
+            'LETING',
+            _leting == null ? '-' : Db.optionName(_leting),
+            () async {
+              final v = await pickFrom(
+                context,
+                title: 'SELECT LETING',
+                current: _leting,
+                items: [
+                  for (final e in Db.optionsOf('leting'))
+                    PickItem(e.key as String, '${e.value['name']}'),
+                ],
+                onAdd: (q) => Db.saveOption('leting', q),
+              );
+              if (v != null) setState(() => _leting = v.isEmpty ? null : v);
+            },
+          ),
           _field(_nrp, 'NRP'),
           _field(_unit, 'Unit'),
           _field(_phone, 'Phone number', TextInputType.phone),
@@ -382,6 +422,14 @@ class _PersonFormState extends State<PersonForm> {
       ),
     );
   }
+
+  Widget _pickRow(String label, String value, VoidCallback onTap) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(tr(label), style: kLabel),
+    subtitle: Text(value, style: const TextStyle(fontSize: 15)),
+    trailing: const Icon(Icons.search),
+    onTap: onTap,
+  );
 }
 
 // ---------------------------------------------------------------- picker

@@ -5,6 +5,7 @@ import 'auth.dart';
 import 'data.dart';
 import 'lang.dart';
 import 'theme.dart';
+import 'options.dart';
 
 /// Asks for the current PIN (used before turning the lock off or changing it).
 class _PinPrompt extends StatefulWidget {
@@ -57,12 +58,18 @@ class _PinPromptState extends State<_PinPrompt> {
         if (_err != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(_err!, style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),
+            child: Text(
+              _err!,
+              style: const TextStyle(color: kRed, fontWeight: FontWeight.bold),
+            ),
           ),
       ],
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('CANCEL'))),
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: Text(tr('CANCEL')),
+      ),
     ],
   );
 }
@@ -88,7 +95,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // new PIN typed twice; the lock only turns on when that succeeds
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const PinScreen(setup: true, inRoute: true)),
+        MaterialPageRoute(
+          builder: (_) => const PinScreen(setup: true, inRoute: true),
+        ),
       );
     } else {
       if (!await _askPin(context)) return;
@@ -104,14 +113,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!await _askPin(context) || !mounted) return;
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const PinScreen(setup: true, inRoute: true)),
+      MaterialPageRoute(
+        builder: (_) => const PinScreen(setup: true, inRoute: true),
+      ),
     );
   }
 
-  Widget _row(String label, {String? value, Widget? trailing, VoidCallback? onTap}) => ListTile(
+  Widget _row(
+    String label, {
+    String? value,
+    Widget? trailing,
+    VoidCallback? onTap,
+  }) => ListTile(
     contentPadding: EdgeInsets.zero,
     title: Text(tr(label), style: kLabel),
-    subtitle: value == null ? null : Text(value, style: const TextStyle(fontSize: 15)),
+    subtitle: value == null
+        ? null
+        : Text(value, style: const TextStyle(fontSize: 15)),
     trailing: trailing,
     onTap: onTap,
   );
@@ -121,14 +139,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     listenable: lang,
     builder: (_, __) {
       final pinOn = Pin.enabled;
-      final left = (((Db.meta.get('login_at') as int?) ?? 0) + kSessionHours * 3600000 - Db.now()) / 86400000;
+      final left =
+          (((Db.meta.get('login_at') as int?) ?? 0) +
+              kSessionHours * 3600000 -
+              Db.now()) /
+          86400000;
       return Scaffold(
         appBar: AppBar(title: Text('REDLINE // ${tr('SETTINGS')}')),
         body: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            _row('ACCOUNT', value: '${Db.meta.get('user_name') ?? ''} [${Db.isAdmin ? 'ADMIN' : 'OFFICER'}]'),
-            _row('SESSION', value: '${left.ceil().clamp(0, 9999)} ${tr('days left')}'),
+            _row(
+              'ACCOUNT',
+              value:
+                  '${Db.meta.get('user_name') ?? ''} [${Db.isAdmin ? 'ADMIN' : 'OFFICER'}]',
+            ),
+            _row(
+              'SESSION',
+              value: '${left.ceil().clamp(0, 9999)} ${tr('days left')}',
+            ),
             const Divider(height: 28),
             _row(
               'LANGUAGE',
@@ -136,20 +165,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
               trailing: const Icon(Icons.language, size: 20),
               onTap: toggleLang,
             ),
+            _row(
+              'LETING LIST',
+              trailing: const Icon(Icons.chevron_right, color: kDim),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      const OptionsScreen(kind: 'leting', title: 'LETING'),
+                ),
+              ),
+            ),
             const Divider(height: 28),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(tr('PIN LOCK'), style: kLabel),
-              subtitle: Text(tr(pinOn ? 'ON' : 'OFF'), style: const TextStyle(fontSize: 15)),
+              subtitle: Text(
+                tr(pinOn ? 'ON' : 'OFF'),
+                style: const TextStyle(fontSize: 15),
+              ),
               value: pinOn,
               onChanged: _togglePin,
             ),
             if (!pinOn)
-              Text(tr('Anyone holding this unlocked phone can open the app.'), style: kLabel),
-            if (pinOn) _row('CHANGE PIN', trailing: const Icon(Icons.chevron_right, color: kDim), onTap: _changePin),
-            if (pinOn) _row('LOCK NOW', trailing: const Icon(Icons.lock_outline, size: 20), onTap: Auth.lockNow),
+              Text(
+                tr('Anyone holding this unlocked phone can open the app.'),
+                style: kLabel,
+              ),
+            if (pinOn)
+              _row(
+                'CHANGE PIN',
+                trailing: const Icon(Icons.chevron_right, color: kDim),
+                onTap: _changePin,
+              ),
+            if (pinOn)
+              _row(
+                'LOCK NOW',
+                trailing: const Icon(Icons.lock_outline, size: 20),
+                onTap: Auth.lockNow,
+              ),
             const Divider(height: 28),
-            _row('LOGOUT', trailing: const Icon(Icons.logout, size: 20), onTap: () => confirmLogout(context)),
+            _row(
+              'LOGOUT',
+              trailing: const Icon(Icons.logout, size: 20),
+              onTap: () => confirmLogout(context),
+            ),
           ],
         ),
       );

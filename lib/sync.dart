@@ -17,6 +17,7 @@ List<(Box<Map>, String)> get _sets => [
   (Db.types, 'rl_types'),
   (Db.units, 'rl_units'),
   (Db.logs, 'rl_logs'),
+  (Db.options, 'rl_options'),
 ];
 
 const _derived = {'status', 'holder_id'}; // recomputed from logs, never synced
@@ -48,6 +49,7 @@ String? _claim(String col, Map m) {
   return switch (col) {
     'rl_people' => k('nrp', m['nrp']),
     'rl_types' => k('type', m['name']),
+    'rl_options' => k('opt', '${m['kind']}~${m['name']}'),
     'rl_units' =>
       m['sn'] == null ? null : k('sn', '${m['type_id']}~${m['sn']}'),
     _ => null,
@@ -436,7 +438,7 @@ class SyncButton extends StatelessWidget {
 
   int _pending() =>
       Db.pending.length +
-      [Db.people, Db.types, Db.units, Db.logs].fold<int>(
+      [Db.people, Db.types, Db.units, Db.options, Db.logs].fold<int>(
         0,
         (n, b) => n + b.values.where((m) => m['rev'] == null).length,
       );
@@ -445,7 +447,15 @@ class SyncButton extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       Sync.busy,
-      Db.watch([Db.people, Db.types, Db.units, Db.logs, Db.pending, Db.clash]),
+      Db.watch([
+        Db.people,
+        Db.types,
+        Db.units,
+        Db.options,
+        Db.logs,
+        Db.pending,
+        Db.clash,
+      ]),
     ]),
     builder: (ctx, _) {
       final busy = Sync.busy.value;

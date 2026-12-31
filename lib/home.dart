@@ -6,7 +6,6 @@ import 'personel_screen.dart';
 import 'sync.dart';
 import 'terminal.dart';
 import 'theme.dart';
-import 'auth.dart';
 import 'data.dart';
 import 'settings_screen.dart';
 

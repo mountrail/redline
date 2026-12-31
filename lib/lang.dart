@@ -109,6 +109,13 @@ const _id = {
   'Named in {} log(s). They will show "(deleted)" there.':
       'Tercantum di {} log. Akan tampil "(dihapus)" di sana.',
   'RANK': 'PANGKAT', 'Rank': 'Pangkat',
+  'SELECT RANK': 'PILIH PANGKAT',
+  'SELECT LETING': 'PILIH LETING',
+  'LETING': 'LETING',
+  'LETING LIST': 'DAFTAR LETING', '- NONE -': '- KOSONG -',
+  'Still used by {} person(s). Change them first.':
+      'Masih dipakai {} personel. Ubah dulu.',
+  'Only the admin can edit lists.': 'Hanya admin yang dapat mengubah daftar.',
   // errors
   'Name is required': 'Nama wajib diisi',
   'NRP is already registered': 'NRP sudah terdaftar',

@@ -183,12 +183,15 @@ Future<void> exportExcel(BuildContext context) async {
     _sheet(
       ex,
       'PERSONEL',
-      ['Nama', 'Pangkat', 'NRP', 'Satuan Kerja', 'Telepon'],
+      ['Nama', 'Pangkat', 'Leting', 'NRP', 'Satuan Kerja', 'Telepon'],
       [
         for (final e in people)
           [
             e.value['name'],
             e.value['pangkat'],
+            e.value['leting_id'] == null
+                ? ''
+                : Db.optionName(e.value['leting_id']),
             e.value['nrp'],
             e.value['satuan_kerja'],
             e.value['phone'],

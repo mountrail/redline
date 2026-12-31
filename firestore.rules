@@ -23,7 +23,7 @@ service cloud.firestore {
       return d().rev is int && d().upd is int && d().dev is string
         && d().by == request.auth.uid && d().sv == request.time;
     }
-    function cols() { return ['rl_people', 'rl_types', 'rl_units', 'rl_logs']; }
+    function cols() { return ['rl_people', 'rl_types', 'rl_units', 'rl_logs', 'rl_options']; } }
 
     // The allowlist: a user may read only their own entry; nobody writes it
     // from the app (the admin edits it in the Firebase console).
@@ -39,6 +39,9 @@ service cloud.firestore {
       allow update: if allowed() && col in cols() && stamped()
         && d().rev == resource.data.get('rev', 0) + 1
         && (col != 'rl_logs' || d().get('deleted', false) != true || admin());
+        && (col != 'rl_options'
+    || (d().get('deleted', false) != true && d().get('name', '') == resource.data.get('name', ''))
+    || admin())
       allow delete: if false;
     }
 

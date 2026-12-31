@@ -21,7 +21,7 @@ import 'lang.dart';
 ///           (old logs have a single top-level `acc` instead of `lines`)
 class Db {
   static bool isAdmin = false;
-  static late Box<Map> people, types, units, logs;
+  static late Box<Map> people, types, units, logs, options;
   static late Box meta, pending, clash;
 
   static Future<void> init() async {
@@ -30,6 +30,7 @@ class Db {
     types = await Hive.openBox<Map>('item_types');
     units = await Hive.openBox<Map>('item_units');
     logs = await Hive.openBox<Map>('log_book');
+    options = await Hive.openBox<Map>('options');
     meta = await Hive.openBox('meta');
     pending = await Hive.openBox(
       'sync_pending',
@@ -106,6 +107,7 @@ class Db {
     required String name,
     String? rank,
     String? nrp,
+    String? letingId,
     String? unit,
     String? phone,
     Uint8List? photo,
@@ -123,6 +125,7 @@ class Db {
       'name': name.trim(),
       'pangkat': _n(rank),
       'nrp': cleanNrp,
+      'leting_id': letingId,
       'satuan_kerja': _n(unit),
       'phone': _n(phone),
       'photo': photo,
@@ -142,7 +145,50 @@ class Db {
       .length;
 
   static Future<void> deletePerson(String id) => erase(people, id);
+  // ------------------------------------------------------- option lists (leting)
+  static List<MapEntry<dynamic, Map>> optionsOf(String kind) =>
+      options.toMap().entries.where((e) => e.value['kind'] == kind).toList()
+        ..sort(
+          (a, b) => '${a.value['name']}'.toLowerCase().compareTo(
+            '${b.value['name']}'.toLowerCase(),
+          ),
+        );
 
+  static String optionName(String? id) => id == null
+      ? '-'
+      : (options.get(id)?['name'] ?? tr('(deleted)')).toString();
+
+  static int optionRefs(String id) =>
+      people.values.where((p) => p['leting_id'] == id).length;
+
+  static Future<String> saveOption(
+    String kind,
+    String name, {
+    String? id,
+  }) async {
+    final n = name.trim();
+    if (n.isEmpty) throw tr('Name is required');
+    if (id != null && !isAdmin) throw tr('Only the admin can edit lists.');
+    final dup = options.toMap().entries.any(
+      (e) =>
+          e.key != id &&
+          e.value['kind'] == kind &&
+          '${e.value['name']}'.toLowerCase() == n.toLowerCase(),
+    );
+    if (dup) throw '"$n" ${tr('already exists')}';
+    id ??= _id();
+    await stamp(options, id, {'kind': kind, 'name': n});
+    return id;
+  }
+
+  static Future<void> deleteOption(String id) async {
+    if (!isAdmin) throw tr('Only the admin can edit lists.');
+    final n = optionRefs(id);
+    if (n > 0)
+      throw tr('Still used by {} person(s). Change them first.')
+          .replaceFirst('{}', '$n');
+    await erase(options, id);
+  }
   // ------------------------------------------------------------- items
 
   static List<String> _cleanAcc(List<String> accessories) {
