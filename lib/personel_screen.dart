@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:image_cropper/image_cropper.dart';
 
 import 'data.dart';
 import 'lang.dart';
@@ -11,6 +11,7 @@ import 'picker.dart';
 import 'theme.dart';
 import 'options.dart';
 import 'ranks.dart';
+import 'face_check.dart';
 
 Widget _photoBox(Uint8List? bytes, double size) => Container(
   width: size,
@@ -310,16 +311,53 @@ class _PersonFormState extends State<PersonForm> {
     );
     if (src == null) return;
     final file = await ImagePicker().pickImage(source: src);
-    if (file == null) return;
-    Uint8List? out;
-    for (var q = 80; q >= 30; q -= 10) {
-      out = await FlutterImageCompress.compressWithFile(
-        file.path,
-        minWidth: 480,
-        minHeight: 480,
-        quality: q,
+    if (file == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(tr('CHECKING PHOTO...')),
+        duration: const Duration(seconds: 5),
+      ),
+    );
+    final r = await checkFace(file.path); // on the phone, takes a second or two
+    messenger.hideCurrentSnackBar();
+    if (!mounted) return;
+    var out = r.jpeg;
+    if (out == null) {
+      final manual = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: Text(tr('PHOTO NOT ACCEPTED')),
+          content: Text(tr(r.problem!)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: Text(tr('RETRY')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: Text(tr('USE ANYWAY')),
+            ),
+          ],
+        ),
       );
-      if (out != null && out.length <= 100 * 1024) break;
+      if (manual != true) return;
+      final crop = await ImageCropper().cropImage(
+        sourcePath: file.path,
+        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: tr('CROP PHOTO'),
+            toolbarColor: Colors.black,
+            toolbarWidgetColor: kRed,
+            backgroundColor: Colors.black,
+            activeControlsWidgetColor: kRed,
+            lockAspectRatio: true,
+          ),
+        ],
+      );
+      if (crop == null) return;
+      out = await shrinkToJpeg(crop.path);
     }
     if (out != null && mounted) setState(() => _photo = out);
   }

@@ -116,6 +116,17 @@ const _id = {
   'Still used by {} person(s). Change them first.':
       'Masih dipakai {} personel. Ubah dulu.',
   'Only the admin can edit lists.': 'Hanya admin yang dapat mengubah daftar.',
+  'CROP PHOTO': 'POTONG FOTO',
+  'CHECKING PHOTO...': 'MEMERIKSA FOTO...',
+  'PHOTO NOT ACCEPTED': 'FOTO DITOLAK',
+  'RETRY': 'ULANGI', 'USE ANYWAY': 'PAKAI TETAP',
+  'No face found': 'Wajah tidak ditemukan',
+  'More than one face in the photo': 'Ada lebih dari satu wajah',
+  'Too far. Move closer': 'Terlalu jauh. Dekatkan kamera',
+  'Look straight at the camera': 'Hadap lurus ke kamera',
+  'Eyes are closed': 'Mata tertutup',
+  'Could not read the photo': 'Foto tidak dapat dibaca',
+  'Could not check the photo': 'Foto tidak dapat diperiksa',
   // errors
   'Name is required': 'Nama wajib diisi',
   'NRP is already registered': 'NRP sudah terdaftar',

@@ -1,3 +1,4 @@
+
 rules_version = '2';
 
 // REDLINE
@@ -5,57 +6,108 @@ rules_version = '2';
 //    with active == true can read or write anything.
 //  * Every record write must be exactly rev+1 and carry by == the writer's uid.
 //  * Soft-deleting a LOG is admin only. Real deletes never.
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function entry() {
-      return get(/databases/$(database)/documents/rl_allow/$(request.auth.uid)).data;
+      return get(
+      /databases/$(database)/documents/rl_allow/$(request.auth.uid)
+      ).data;
     }
-    // a missing rl_allow document makes get() fail, which denies the request
-    function allowed() {
-      return request.auth != null && entry().get('active', false) == true;
-    }
-    function admin() {
-      return allowed() && entry().get('role', '') == 'admin';
-    }
-    function d() { return request.resource.data; }
-    function stamped() {
-      return d().rev is int && d().upd is int && d().dev is string
-        && d().by == request.auth.uid && d().sv == request.time;
-    }
-    function cols() { return ['rl_people', 'rl_types', 'rl_units', 'rl_logs', 'rl_options']; } }
 
-    // The allowlist: a user may read only their own entry; nobody writes it
-    // from the app (the admin edits it in the Firebase console).
+    // A missing rl_allow document denies the request.
+    function allowed() {
+      return request.auth != null
+        && entry().get('active', false) == true;
+    }
+
+    function admin() {
+      return allowed()
+        && entry().get('role', '') == 'admin';
+    }
+
+    function d() {
+      return request.resource.data;
+    }
+
+    function stamped() {
+      return d().rev is int
+        && d().upd is int
+        && d().dev is string
+        && d().by == request.auth.uid
+        && d().sv == request.time;
+    }
+
+    function cols() {
+      return [
+      'rl_people',
+      'rl_types',
+      'rl_units',
+      'rl_logs',
+      'rl_options'
+      ];
+    }
+
+    // Allowlist: users can only read their own entry.
+    // Nobody can modify it through the app.
     match /rl_allow/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+      allow read: if request.auth != null
+        && request.auth.uid == uid;
+
       allow write: if false;
     }
 
     // Records.
     match /{col}/{id} {
-      allow read: if allowed() && col in cols();
-      allow create: if allowed() && col in cols() && stamped() && d().rev == 1;
-      allow update: if allowed() && col in cols() && stamped()
+      allow read: if allowed()
+        && col in cols();
+
+      allow create: if allowed()
+        && col in cols()
+        && stamped()
+        && d().rev == 1;
+
+      allow update: if allowed()
+        && col in cols()
+        && stamped()
         && d().rev == resource.data.get('rev', 0) + 1
-        && (col != 'rl_logs' || d().get('deleted', false) != true || admin());
-        && (col != 'rl_options'
-    || (d().get('deleted', false) != true && d().get('name', '') == resource.data.get('name', ''))
-    || admin())
+        && (
+      col != 'rl_logs'
+        || d().get('deleted', false) != true
+        || admin()
+      )
+        && (
+      col != 'rl_options'
+        || (
+      d().get('deleted', false) != true
+        && d().get('name', '') == resource.data.get('name', '')
+      )
+        || admin()
+      );
+
       allow delete: if false;
     }
 
-    // Uniqueness claims (NRP / item name / serial number -> owner record id).
+    // Uniqueness claims (NRP / item name / serial number -> owner record ID).
     match /rl_claims/{id} {
       allow read, delete: if allowed();
-      allow create, update: if allowed() && d().owner is string;
+
+      allow create, update: if allowed()
+        && d().owner is string;
     }
 
     // Log number counter: can only go up.
     match /rl_meta/{id} {
       allow read: if allowed();
-      allow create: if allowed() && id == 'log_counter' && d().n is int;
-      allow update: if allowed() && id == 'log_counter' && d().n > resource.data.n;
+
+      allow create: if allowed()
+        && id == 'log_counter'
+        && d().n is int;
+
+      allow update: if allowed()
+        && id == 'log_counter'
+        && d().n > resource.data.n;
     }
   }
 }
